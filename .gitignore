@@ -1,0 +1,19 @@
+# Python virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Database and configuration secrets
+.env
+backend/.env
+
+# Local builds and zips
+dist/
+node_modules/
+*.zip
+*.tar.gz
+
+# OS specific files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,40 @@
+from fastapi import FastAPI, Depends
+from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+from app.core.db import get_db
+from app.core.config import settings
+from app.api.routers.analytics import router as analytics_router
+from app.api.routers.drill_down import router as drill_down_router
+from app.api.routers.auth import router as auth_router
+from app.api.routers.users import router as users_router
+
+app = FastAPI(title="CFO Lens V2 API", version="2.0.0")
+
+# CORS: Allow frontend dev server configured via settings
+cors_origins = [origin.strip() for origin in settings.CORS_ALLOWED_ORIGINS.split(",") if origin.strip()]
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=cors_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
+app.include_router(users_router, prefix="/api/v1/users", tags=["users"])
+app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"])
+app.include_router(drill_down_router, prefix="/api/v1/drill-down", tags=["drill-down"])
+
+@app.get("/health")
+def health_check():
+    return {"status": "healthy", "service": "cfo-lens-backend"}
+
+@app.get("/health/db")
+def db_health_check(db: Session = Depends(get_db)):
+    try:
+        # Execute basic query to verify connection
+        db.execute(text("SELECT 1"))
+        return {"status": "healthy", "database": "connected"}
+    except Exception as e:
+        return {"status": "unhealthy", "error": str(e)}

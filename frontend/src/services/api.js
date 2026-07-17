@@ -1,0 +1,237 @@
+const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+
+/**
+ * Generic fetch wrapper with error handling.
+ */
+async function request(endpoint, params = {}, options = {}) {
+  const url = new URL(`${BASE_URL}${endpoint}`);
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) {
+      url.searchParams.append(key, value);
+    }
+  });
+
+  const fetchOptions = {
+    ...options,
+    credentials: 'include', // Include credentials like cookies
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  };
+
+  const response = await fetch(url.toString(), fetchOptions);
+  
+  // For HTTP 204 No Content, return null instead of trying to parse JSON
+  if (response.status === 204) {
+    return null;
+  }
+  
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Network error' }));
+    throw new Error(error.detail || `API Error: ${response.status}`);
+  }
+  return response.json();
+}
+
+// --- Analytics Endpoints ---
+
+export function fetchTradingDetails(companyId, fromDate, toDate) {
+  return request('/analytics/trading-details', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchCashFlow(companyId, fromDate, toDate) {
+  return request('/analytics/cash-flow', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchAssetsLiabilities(companyId, fromDate, toDate) {
+  return request('/analytics/assets-liabilities', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchTrends(companyId, fromDate, toDate) {
+  return request('/analytics/sales-purchase-trends', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchRatios(companyId, fromDate, toDate) {
+  return request('/analytics/ratios', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+// --- Drill-Down Endpoints ---
+
+export function fetchCompanies() {
+  return request('/drill-down/companies');
+}
+
+export function fetchGroupBreakdown(companyId, groupName, fromDate, toDate) {
+  return request('/drill-down/group-breakdown', {
+    company_id: companyId,
+    group_name: groupName,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchLedgerVouchers(companyId, ledgerName, fromDate, toDate) {
+  return request('/drill-down/ledger-vouchers', {
+    company_id: companyId,
+    ledger_name: ledgerName,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchLedgerMonthlySummary(companyId, ledgerName, fromDate, toDate) {
+  return request('/drill-down/ledger-monthly-summary', {
+    company_id: companyId,
+    ledger_name: ledgerName,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchReceivablesPayables(companyId, toDate) {
+  return request('/drill-down/receivables-payables', {
+    company_id: companyId,
+    to_date: toDate,
+  });
+}
+
+export function fetchBankAccounts(companyId, toDate) {
+  return request('/drill-down/bank-accounts', {
+    company_id: companyId,
+    to_date: toDate,
+  });
+}
+
+export function fetchInventoryDetails(companyId, fromDate, toDate) {
+  return request('/drill-down/inventory-details', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchCashFlowMonthly(companyId, fromDate, toDate) {
+  return request('/drill-down/cash-flow-monthly', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchCashFlowBreakdown(companyId, groupName, fromDate, toDate) {
+  return request('/drill-down/cash-flow-breakdown', {
+    company_id: companyId,
+    group_name: groupName,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchLedgerCashFlowMonthly(companyId, ledgerName, fromDate, toDate) {
+  return request('/drill-down/ledger-cash-flow-monthly', {
+    company_id: companyId,
+    ledger_name: ledgerName,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchReceivablesPaymentPerformance(companyId, fromDate, toDate) {
+  return request('/drill-down/receivables-payment-performance', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchBalanceSheet(companyId, fromDate, toDate) {
+  return request('/drill-down/balance-sheet', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function fetchProfitLossBreakdown(companyId, fromDate, toDate) {
+  return request('/drill-down/profit-loss-breakdown', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+}
+
+export function login(username, password) {
+  return request('/auth/login', {}, {
+    method: 'POST',
+    body: JSON.stringify({ username, password })
+  });
+}
+
+export function logout() {
+  return request('/auth/logout', {}, { method: 'POST' });
+}
+
+export function fetchMe() {
+  return request('/auth/me');
+}
+
+export function forgotPassword(email) {
+  return request('/auth/forgot-password', {}, {
+    method: 'POST',
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function resetPassword(token, password) {
+  return request('/auth/reset-password', {}, {
+    method: 'POST',
+    body: JSON.stringify({ token, password }),
+  });
+}
+
+export function fetchUsers() {
+  return request('/users');
+}
+
+export function createUser(userData) {
+  return request('/users', {}, {
+    method: 'POST',
+    body: JSON.stringify(userData)
+  });
+}
+
+export function deleteUser(userId) {
+  return request(`/users/${userId}`, {}, { method: 'DELETE' });
+}
+
+export function updateUserCompanies(userId, companyIds) {
+  return request(`/users/${userId}/companies`, {}, {
+    method: 'POST',
+    body: JSON.stringify({ company_ids: companyIds })
+  });
+}
+
+export function fetchUserCompanies(userId) {
+  return request(`/users/${userId}/companies`);
+}

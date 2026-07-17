@@ -1,0 +1,97 @@
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './context/AuthContext';
+import { ProtectedRoute, AdminRoute } from './components/ProtectedRoute';
+import { DashboardProvider, useDashboard } from './hooks/useDashboardData';
+import Sidebar from './components/Sidebar';
+import HeaderBar from './components/HeaderBar';
+import Overview from './pages/Overview';
+import Accounts from './pages/Accounts';
+import Ratios from './pages/Ratios';
+import Login from './pages/Login';
+import AdminPanel from './pages/AdminPanel';
+import SelectCompany from './pages/SelectCompany';
+import ForgotPassword from './pages/ForgotPassword';
+import ResetPassword from './pages/ResetPassword';
+import './index.css';
+
+function MainAppLayout() {
+  const { selectedCompany, loading, companies } = useDashboard();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
+        <div className="flex flex-col items-center gap-4">
+          <svg className="animate-spin h-10 w-10 text-teal-500" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+          </svg>
+          <span className="text-slate-500 text-sm font-semibold">Loading your workspace...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Force workspace selection if none is loaded yet
+  if (!selectedCompany) {
+    return <Navigate to="/select-company" replace />;
+  }
+
+  return (
+    <div className="flex min-h-screen bg-[#f8fafc] relative overflow-x-hidden">
+      {/* Top Right Decorative Radial Glow */}
+      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-indigo-200/40 via-purple-100/20 to-transparent rounded-full filter blur-[100px] pointer-events-none z-[-1]" />
+      
+      <Sidebar />
+      <div className="ml-[72px] flex-1 min-w-0 flex flex-col">
+        <HeaderBar />
+        <main className="p-6 md:p-8 flex-1">
+          <Routes>
+            <Route path="/" element={<Overview />} />
+            <Route path="/accounts" element={<Accounts />} />
+            <Route path="/ratios" element={<Ratios />} />
+          </Routes>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* Public login & recovery routes */}
+          <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+          
+          {/* Admin management panel */}
+          <Route 
+            path="/admin" 
+            element={
+              <AdminRoute>
+                <AdminPanel />
+              </AdminRoute>
+            } 
+          />
+          
+          {/* Guarded application routes */}
+          <Route
+            path="/*"
+            element={
+              <ProtectedRoute>
+                <DashboardProvider>
+                  <Routes>
+                    <Route path="/select-company" element={<SelectCompany />} />
+                    <Route path="/*" element={<MainAppLayout />} />
+                  </Routes>
+                </DashboardProvider>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </AuthProvider>
+  );
+}

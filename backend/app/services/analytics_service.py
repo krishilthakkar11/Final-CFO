@@ -1,0 +1,556 @@
+from sqlalchemy.orm import Session
+from sqlalchemy import text
+import datetime
+from typing import Dict, List, Any
+from app.models.company import Company
+from app.models.ledger import Ledger
+
+EXCLUDED_VOUCHER_TYPES = [
+    "Receipt Note", "Delivery Note", "Stock Journal", "Physical Stock",
+    "Purchase Order", "Sales Order", "Job Work In Order", "Job Work Out Order",
+    "Material In", "Material Out", "Rejections In", "Rejections Out"
+]
+
+class AnalyticsService:
+    def get_group_ledgers(self, db: Session, company_id: str, group_names: List[str]) -> List[str]:
+        """
+        Recursively fetches all ledger names belonging to a list of parent groups.
+        """
+        sql = """
+        WITH RECURSIVE group_tree AS (
+            SELECT name FROM groups 
+            WHERE company_id = :company_id AND LOWER(name) = ANY(:group_names_lower)
+            
+            UNION ALL
+            
+            SELECT g.name FROM groups g
+            JOIN group_tree gt ON LOWER(g.parent_name) = LOWER(gt.name)
+            WHERE g.company_id = :company_id
+        )
+        SELECT name FROM ledgers 
+        WHERE company_id = :company_id AND LOWER(group_name) IN (SELECT LOWER(name) FROM group_tree) AND is_deleted = FALSE;
+        """
+        result = db.execute(text(sql), {
+            "company_id": company_id, 
+            "group_names_lower": [g.lower() for g in group_names]
+        }).fetchall()
+        return [r[0] for r in result]
+
+    def get_ledger_balance(self, db: Session, company_id: str, ledger_names: List[str], to_date: datetime.date, from_date: datetime.date | None = None) -> float:
+        """
+        Calculates the cumulative net closing balance of a list of ledgers up to a specific date.
+        Returns positive for Debit (Dr) and negative for Credit (Cr).
+        Special handling for Stock-in-Hand group which uses Tally's LEDGERCLOSINGVALUES.LIST closing stock records.
+        """
+        if not ledger_names:
+            return 0.0
+
+        # Query ledgers to separate Stock-in-Hand from regular ledgers
+        ledgers = db.execute(
+            text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
+            {"company_id": company_id, "ledger_names": ledger_names}
+        ).fetchall()
+
+        # Resolve all P&L groups recursively to identify nominal accounts
+        pl_groups_sql = """
+        WITH RECURSIVE pl_groups AS (
+            SELECT name FROM groups 
+            WHERE company_id = :company_id 
+              AND name IN ('Sales Accounts', 'Purchase Accounts', 'Direct Expenses', 'Indirect Expenses', 'Direct Incomes', 'Indirect Incomes')
+              AND is_deleted = FALSE
+            
+            UNION ALL
+            
+            SELECT g.name FROM groups g
+            JOIN pl_groups pg ON g.parent_name = pg.name
+            WHERE g.company_id = :company_id
+              AND g.is_deleted = FALSE
+        )
+        SELECT name FROM pl_groups;
+        """
+        pl_groups_result = db.execute(text(pl_groups_sql), {"company_id": company_id}).fetchall()
+        pl_group_names = {r[0] for r in pl_groups_result}
+
+        total_balance = 0.0
+        pl_ledgers = []
+        bs_ledgers = []
+
+        to_date_str = to_date.strftime("%Y%m%d")
+
+        # Compute op_date from the company's latest voucher date — mirrors the
+        # SVFROMDATE used in tally_client.fetch_ledgers() during sync.
+        # - Active company (vouchers in FY 2026-27)    → op_date = 2026-04-01
+        # - Historical company (last voucher Feb 2026) → op_date = 2025-04-01
+        # This ensures the stored opening balance and this cutoff are always aligned.
+        latest_vch_date = db.execute(
+            text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
+            {"company_id": company_id}
+        ).scalar()
+        ref_date = latest_vch_date if latest_vch_date else datetime.date.today()
+        fy_start_year = ref_date.year if ref_date.month >= 4 else ref_date.year - 1
+        op_date = datetime.date(fy_start_year, 4, 1)
+
+        for l in ledgers:
+            l_name, l_group, l_op_bal, l_is_deemed, l_tally_fields = l
+            if l_group.lower() == "stock-in-hand" or l_name in ("Sales Bills to Make", "Purchase Bills to Come"):
+
+                # Extract date-wise closing balance from tally_fields
+                balance_val = 0.0
+                if l_tally_fields and "LEDGERCLOSINGVALUES.LIST" in l_tally_fields:
+                    closing_values = l_tally_fields["LEDGERCLOSINGVALUES.LIST"]
+                    if isinstance(closing_values, dict):
+                        closing_values = [closing_values]
+                    elif not isinstance(closing_values, list):
+                        closing_values = []
+                    
+                    # Find latest value <= to_date
+                    latest_val = None
+                    for cv in closing_values:
+                        cv_date = cv.get("DATE")
+                        if cv_date and cv_date <= to_date_str:
+                            if latest_val is None or cv_date > latest_val.get("DATE", ""):
+                                latest_val = cv
+                    
+                    if latest_val:
+                        try:
+                            if l_name in ("Sales Bills to Make", "Purchase Bills to Come"):
+                                balance_val = float(latest_val.get("AMOUNT", "0"))
+                            else:
+                                # Tally stock amounts are credit in closing values (e.g. -1405545.00), make it absolute positive for Debit
+                                balance_val = abs(float(latest_val.get("AMOUNT", "0")))
+                        except ValueError:
+                            balance_val = 0.0
+                    else:
+                        balance_val = 0.0 # No historical closing stock set yet
+                else:
+                    # Fallback to opening stock
+                    op_val = float(l_op_bal) if l_op_bal is not None else 0.0
+                    balance_val = op_val if l_is_deemed else -op_val
+                total_balance += balance_val
+            elif l_group in pl_group_names:
+                pl_ledgers.append(l_name)
+            else:
+                bs_ledgers.append(l_name)
+
+        # 1. Process P&L (nominal) ledgers: cumulative ONLY within the target financial year
+        if pl_ledgers:
+            # Determine the financial year start date based on from_date if provided, otherwise fallback to to_date
+            ref_date = from_date if from_date is not None else to_date
+            if ref_date.month in (1, 2, 3):
+                fy_start = datetime.date(ref_date.year - 1, 4, 1)
+            else:
+                fy_start = datetime.date(ref_date.year, 4, 1)
+
+            # If to_date is before the financial year start, opening/closing balance is 0.00
+            if to_date < fy_start:
+                pl_result = 0.0
+            else:
+                pl_sql = """
+                SELECT COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
+                FROM ledger_entries le
+                JOIN vouchers v ON le.voucher_id = v.voucher_id
+                WHERE le.company_id = :company_id 
+                  AND le.ledger_name = ANY(:ledger_names)
+                  AND v.date >= :fy_start
+                  AND v.date <= :to_date
+                  AND NOT (v.voucher_type = ANY(:excluded_types));
+                """
+                pl_result = db.execute(text(pl_sql), {
+                    "company_id": company_id,
+                    "ledger_names": pl_ledgers,
+                    "fy_start": fy_start,
+                    "to_date": to_date,
+                    "excluded_types": EXCLUDED_VOUCHER_TYPES
+                }).scalar() or 0.0
+            total_balance += float(pl_result)
+
+        # 2. Process Balance Sheet (real/personal) ledgers: cumulative from the beginning of time
+        if bs_ledgers:
+            sql = """
+            SELECT 
+                COALESCE(SUM(CASE WHEN l.is_deemed_positive = TRUE THEN l.opening_balance ELSE -l.opening_balance END), 0) +
+                COALESCE((
+                    SELECT SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
+                    FROM ledger_entries le
+                    JOIN vouchers v ON le.voucher_id = v.voucher_id
+                    WHERE le.company_id = :company_id 
+                      AND le.ledger_name = ANY(:ledger_names)
+                      AND v.date <= :to_date
+                      AND NOT (v.voucher_type = ANY(:excluded_types))
+                ), 0) -
+                COALESCE((
+                    SELECT SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
+                    FROM ledger_entries le
+                    JOIN vouchers v ON le.voucher_id = v.voucher_id
+                    WHERE le.company_id = :company_id 
+                      AND le.ledger_name = ANY(:ledger_names)
+                      AND v.date < :op_date
+                      AND NOT (v.voucher_type = ANY(:excluded_types))
+                ), 0) AS balance
+            FROM ledgers l
+            WHERE l.company_id = :company_id AND l.name = ANY(:ledger_names) AND l.is_deleted = FALSE;
+            """
+            result = db.execute(text(sql), {
+                "company_id": company_id,
+                "ledger_names": bs_ledgers,
+                "to_date": to_date,
+                "op_date": op_date,
+                "excluded_types": EXCLUDED_VOUCHER_TYPES
+            }).fetchone()
+            total_balance += float(result[0]) if result and result[0] is not None else 0.0
+
+        return total_balance
+
+
+    def get_ledger_movement(self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date, to_date: datetime.date) -> Dict[str, float]:
+        """
+        Calculates the total debit and credit transaction sums within a specific date range.
+        """
+        if not ledger_names:
+            return {"debit": 0.0, "credit": 0.0}
+            
+        sql = """
+        SELECT 
+            COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+            COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id 
+          AND le.ledger_name = ANY(:ledger_names)
+          AND v.date >= :from_date
+          AND v.date <= :to_date
+          AND NOT (v.voucher_type = ANY(:excluded_types));
+        """
+        result = db.execute(text(sql), {
+            "company_id": company_id,
+            "ledger_names": ledger_names,
+            "from_date": from_date,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).fetchone()
+        return {
+            "debit": float(result[0]) if result else 0.0,
+            "credit": float(result[1]) if result else 0.0
+        }
+
+    def get_stock_items_balance(self, db: Session, company_id: str, to_date: datetime.date) -> float:
+        """
+        Calculates the cumulative closing balance of all stock items up to a specific date.
+        Uses STOCKCLOSINGVALUES.LIST inside tally_fields of stock_items.
+        """
+        stock_items = db.execute(
+            text("SELECT name, tally_fields FROM stock_items WHERE company_id = :company_id AND is_deleted = FALSE"),
+            {"company_id": company_id}
+        ).fetchall()
+
+        total_val = 0.0
+        to_date_str = to_date.strftime("%Y%m%d")
+
+        for name, tf in stock_items:
+            if tf and "STOCKCLOSINGVALUES.LIST" in tf:
+                closing_values = tf["STOCKCLOSINGVALUES.LIST"]
+                if isinstance(closing_values, dict):
+                    closing_values = [closing_values]
+                elif not isinstance(closing_values, list):
+                    closing_values = []
+                
+                # Find latest value <= to_date
+                latest_val = None
+                for cv in closing_values:
+                    cv_date = cv.get("DATE")
+                    if cv_date and cv_date <= to_date_str:
+                        if latest_val is None or cv_date > latest_val.get("DATE", ""):
+                            latest_val = cv
+                
+                if latest_val:
+                    try:
+                        total_val += float(latest_val.get("AMOUNT", "0"))
+                    except ValueError:
+                        pass
+        return total_val
+
+    def get_trading_details(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> Dict[str, Any]:
+        """
+        Calculates P&L details: Sales Accounts, Purchase Accounts, Gross Profit, and Net Profit.
+        """
+        # 1. Resolve Ledger lists for each account type
+        sales_ledgers = self.get_group_ledgers(db, company_id, ["Sales Accounts"])
+        purchase_ledgers = self.get_group_ledgers(db, company_id, ["Purchase Accounts"])
+        direct_exp_ledgers = self.get_group_ledgers(db, company_id, ["Direct Expenses"])
+        direct_inc_ledgers = self.get_group_ledgers(db, company_id, ["Direct Incomes"])
+        indirect_exp_ledgers = self.get_group_ledgers(db, company_id, ["Indirect Expenses"])
+        indirect_inc_ledgers = self.get_group_ledgers(db, company_id, ["Indirect Incomes"])
+        stock_ledgers = self.get_group_ledgers(db, company_id, ["Stock-in-Hand"])
+
+        # 2. Get Transaction Movements for Sales & Purchases inside the date range
+        # Sales are credit accounts, so net sales = credit - debit
+        sales_mv = self.get_ledger_movement(db, company_id, sales_ledgers, from_date, to_date)
+        sales_total = sales_mv["credit"] - sales_mv["debit"]
+
+        # Purchases are debit accounts, so net purchases = debit - credit
+        purchase_mv = self.get_ledger_movement(db, company_id, purchase_ledgers, from_date, to_date)
+        purchase_total = purchase_mv["debit"] - purchase_mv["credit"]
+
+        # 3. Direct Expenses and Incomes movements
+        direct_exp_mv = self.get_ledger_movement(db, company_id, direct_exp_ledgers, from_date, to_date)
+        direct_exp_total = direct_exp_mv["debit"] - direct_exp_mv["credit"]
+
+        direct_inc_mv = self.get_ledger_movement(db, company_id, direct_inc_ledgers, from_date, to_date)
+        direct_inc_total = direct_inc_mv["credit"] - direct_inc_mv["debit"]
+
+        # 4. Opening and Closing Stock (respecting is_integrated)
+        company = db.query(Company).filter(Company.company_id == company_id).first()
+        is_integrated = company.is_integrated if company and company.is_integrated is not None else True
+
+        if is_integrated:
+            # Integrated: use only the physical stock items balance
+            opening_stock = self.get_stock_items_balance(db, company_id, from_date - datetime.timedelta(days=1))
+            closing_stock = self.get_stock_items_balance(db, company_id, to_date)
+        else:
+            # Not integrated: use only the manual stock ledgers balance
+            opening_stock = self.get_ledger_balance(db, company_id, stock_ledgers, from_date - datetime.timedelta(days=1))
+            closing_stock = self.get_ledger_balance(db, company_id, stock_ledgers, to_date)
+
+        # 5. Compute Gross Profit
+        # GP = (Sales + Closing Stock + Direct Incomes) - (Opening Stock + Purchases + Direct Expenses)
+        cogs = opening_stock + purchase_total + direct_exp_total - closing_stock
+        gross_profit = sales_total + direct_inc_total - cogs
+
+        # 6. Indirect Expenses and Incomes movements
+        indirect_exp_mv = self.get_ledger_movement(db, company_id, indirect_exp_ledgers, from_date, to_date)
+        indirect_exp_total = indirect_exp_mv["debit"] - indirect_exp_mv["credit"]
+
+        indirect_inc_mv = self.get_ledger_movement(db, company_id, indirect_inc_ledgers, from_date, to_date)
+        indirect_inc_total = indirect_inc_mv["credit"] - indirect_inc_mv["debit"]
+
+        # 7. Compute Net Profit
+        net_profit = gross_profit + indirect_inc_total - indirect_exp_total
+
+        return {
+            "sales_accounts": sales_total,
+            "purchase_accounts": purchase_total,
+            "direct_expenses": direct_exp_total,
+            "direct_incomes": direct_inc_total,
+            "indirect_expenses": indirect_exp_total,
+            "indirect_incomes": indirect_inc_total,
+            "opening_stock": opening_stock,
+            "closing_stock": closing_stock,
+            "gross_profit": gross_profit,
+            "net_profit": net_profit
+        }
+
+    def get_cash_flow(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> Dict[str, float]:
+        """
+        Calculates Cash Inflows, Cash Outflows, and Net Cash Flow.
+        In Tally, inflows are debit entries to Cash/Bank/OD (excluding Contra/internal transfers), 
+        and outflows are credit entries.
+        """
+        cash_bank_ledgers = self.get_group_ledgers(db, company_id, ["Bank Accounts", "Cash-in-Hand", "Bank OD A/c"])
+        
+        if not cash_bank_ledgers:
+            return {"inflow": 0.0, "outflow": 0.0, "net_flow": 0.0}
+
+        # Query total debit and credit movements, excluding vouchers that are purely internal cash/bank transfers
+        sql = """
+        WITH internal_transfers AS (
+            SELECT le.voucher_id
+            FROM ledger_entries le
+            WHERE le.company_id = :company_id
+            GROUP BY le.voucher_id
+            HAVING COUNT(CASE WHEN le.ledger_name NOT IN (
+                SELECT name FROM ledgers 
+                WHERE company_id = :company_id 
+                  AND LOWER(group_name) IN ('bank accounts', 'cash-in-hand', 'bank od a/c')
+            ) THEN 1 END) = 0
+        )
+        SELECT 
+            COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+            COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id 
+          AND le.ledger_name = ANY(:ledger_names)
+          AND le.voucher_id NOT IN (SELECT voucher_id FROM internal_transfers)
+          AND v.date >= :from_date
+          AND v.date <= :to_date;
+        """
+        result = db.execute(text(sql), {
+            "company_id": company_id,
+            "ledger_names": cash_bank_ledgers,
+            "from_date": from_date,
+            "to_date": to_date
+        }).fetchone()
+
+        inflow = float(result[0]) if result else 0.0
+        outflow = float(result[1]) if result else 0.0
+        net_flow = inflow - outflow
+
+        return {
+            "inflow": inflow,
+            "outflow": outflow,
+            "net_flow": net_flow
+        }
+
+    def get_assets_liabilities(self, db: Session, company_id: str, to_date: datetime.date, from_date: datetime.date | None = None) -> Dict[str, float]:
+        """
+        Calculates balances of Current Assets, Current Liabilities, Cash-in-hand, and Bank Accounts up to to_date.
+        """
+        if from_date is None:
+            # Determine the financial year start date containing to_date
+            if to_date.month in (1, 2, 3):
+                fy_start_year = to_date.year - 1
+            else:
+                fy_start_year = to_date.year
+            from_date = datetime.date(fy_start_year, 4, 1)
+
+        current_assets_ledgers = self.get_group_ledgers(db, company_id, ["Current Assets"])
+        stock_ledgers = self.get_group_ledgers(db, company_id, ["Stock-in-Hand"])
+        
+        # Exclude stock ledgers from standard current assets calculation
+        current_assets_ledgers = [l for l in current_assets_ledgers if l not in stock_ledgers]
+
+        current_liabilities_ledgers = self.get_group_ledgers(db, company_id, ["Current Liabilities"])
+        cash_ledgers = self.get_group_ledgers(db, company_id, ["Cash-in-Hand"])
+        bank_ledgers = self.get_group_ledgers(db, company_id, ["Bank Accounts"])
+        debtors_ledgers = self.get_group_ledgers(db, company_id, ["Sundry Debtors"])
+        creditors_ledgers = self.get_group_ledgers(db, company_id, ["Sundry Creditors"])
+
+        # Balances are snapshot calculations
+        current_assets_without_stock = self.get_ledger_balance(db, company_id, current_assets_ledgers, to_date)
+        
+        # Check if inventory integration is enabled for the company
+        company = db.query(Company).filter(Company.company_id == company_id).first()
+        is_integrated = company.is_integrated if company and company.is_integrated is not None else True
+
+        if is_integrated:
+            # If integrated, ignore manual stock ledgers and use only the stock items valuation
+            stock_bal = self.get_stock_items_balance(db, company_id, to_date)
+        else:
+            # If not integrated, ignore stock items valuation and use only the manual stock ledgers balance
+            stock_bal = self.get_ledger_balance(db, company_id, stock_ledgers, to_date)
+        
+        current_assets = current_assets_without_stock + stock_bal
+
+        current_liabilities = self.get_ledger_balance(db, company_id, current_liabilities_ledgers, to_date)
+        cash_in_hand = self.get_ledger_balance(db, company_id, cash_ledgers, to_date)
+        bank_accounts = self.get_ledger_balance(db, company_id, bank_ledgers, to_date)
+        sundry_debtors = self.get_ledger_balance(db, company_id, debtors_ledgers, to_date)
+        sundry_creditors = self.get_ledger_balance(db, company_id, creditors_ledgers, to_date)
+
+        return {
+            "current_assets": current_assets,
+            # Liabilities are Credit-normal: get_ledger_balance returns negative for Cr
+            # Negate to present as a positive magnitude for display
+            "current_liabilities": -current_liabilities,
+            "cash_in_hand": cash_in_hand,
+            "bank_accounts": bank_accounts,
+            "sundry_debtors": sundry_debtors,
+            "sundry_creditors": -sundry_creditors,
+        }
+
+    def get_sales_purchase_trends(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> List[Dict[str, Any]]:
+        """
+        Groups Sales and Purchase transactions by month for trend charts.
+        """
+        sql = """
+            SELECT 
+                TO_CHAR(v.date, 'YYYY-MM') AS month,
+                SUM(CASE WHEN v.voucher_type = 'Sales' THEN le.amount ELSE 0 END) AS sales_amount,
+                SUM(CASE WHEN v.voucher_type = 'Purchase' THEN le.amount ELSE 0 END) AS purchase_amount
+            FROM vouchers v
+            JOIN ledger_entries le ON v.voucher_id = le.voucher_id
+            WHERE v.company_id = :company_id
+              AND v.date >= :from_date
+              AND v.date <= :to_date
+              -- Filter out tax lines in voucher summary, only count party or direct sales splits
+              AND le.is_debit = (v.voucher_type = 'Purchase')  -- Debit for Purchase party/expense, Credit for Sales party/revenue
+            GROUP BY month
+            ORDER BY month ASC;
+        """
+        result = db.execute(text(sql), {
+            "company_id": company_id,
+            "from_date": from_date,
+            "to_date": to_date
+        }).fetchall()
+        
+        return [
+            {
+                "month": r[0],
+                "sales": float(r[1]),
+                "purchase": float(r[2])
+            }
+            for r in result
+        ]
+
+    def get_accounting_ratios(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> Dict[str, Any]:
+        """
+        Calculates Key Financial Ratios.
+        """
+        trading = self.get_trading_details(db, company_id, from_date, to_date)
+        assets_liab = self.get_assets_liabilities(db, company_id, to_date, from_date)
+        closing_stock = trading["closing_stock"]
+
+        # 1. Current Ratio = Current Assets (including Stock-in-Hand) / Current Liabilities
+        ca = assets_liab["current_assets"]
+        cl = assets_liab["current_liabilities"]
+        current_ratio = ca / abs(cl) if cl != 0 else 0.0
+
+        # 1.1 Quick Ratio = (Current Assets - Stock-in-Hand) / Current Liabilities
+        quick_ratio = (ca - closing_stock) / abs(cl) if cl != 0 else 0.0
+
+        # 2. Debt/Equity Ratio
+        # Tally's formula: Loans (Liability) : Capital Account + Net Profit
+        loans_ledgers = self.get_group_ledgers(db, company_id, ["Loans (Liability)"])
+        total_loans = abs(self.get_ledger_balance(db, company_id, loans_ledgers, to_date))
+        
+        equity_ledgers = self.get_group_ledgers(db, company_id, ["Capital Account"])
+        capital_bal = -self.get_ledger_balance(db, company_id, equity_ledgers, to_date) # credit normal
+        
+        total_equity = capital_bal + trading["net_profit"]
+        debt_equity = total_loans / abs(total_equity) if total_equity != 0 else 0.0
+
+        # 3. Inventory Turnover = Sales Accounts / Closing Stock (per Tally's formula)
+        inventory_turnover = abs(trading["sales_accounts"] / closing_stock) if closing_stock != 0 else 0.0
+
+        # 4. Receivable Turnover in Days = (Sundry Debtors / Gross Credit Sales) * days_in_period
+        # Tally uses the total billing to Sundry Debtors in the period as the sales denominator
+        debtors_ledgers = self.get_group_ledgers(db, company_id, ["Sundry Debtors"])
+        total_debtors = abs(self.get_ledger_balance(db, company_id, debtors_ledgers, to_date))
+        
+        sql_gross_sales = """
+        SELECT COALESCE(SUM(le.amount), 0)
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id
+          AND le.ledger_name = ANY(:debtors_ledgers)
+          AND le.is_debit = TRUE
+          AND v.date >= :from_date AND v.date <= :to_date
+          AND NOT (v.voucher_type = ANY(:excluded_types));
+        """
+        gross_sales = float(db.execute(text(sql_gross_sales), {
+            "company_id": company_id,
+            "debtors_ledgers": debtors_ledgers,
+            "from_date": from_date,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).scalar() or 0.0)
+        
+        if gross_sales == 0:
+            gross_sales = trading["sales_accounts"] * 1.18 # fallback
+            
+        # Count days inclusively to match Tally
+        days_in_period = (to_date - from_date).days + 1
+        if days_in_period <= 0:
+            days_in_period = 365
+            
+        receivable_days = (total_debtors / gross_sales) * days_in_period if gross_sales != 0 else 0.0
+
+        return {
+            "current_ratio": round(current_ratio, 2),
+            "quick_ratio": round(quick_ratio, 2),
+            "debt_equity_ratio": f"{round(debt_equity, 2)} : 1",
+            "inventory_turnover": round(inventory_turnover, 2),
+            "receivable_days": round(receivable_days, 2)
+        }
+
+analytics_service = AnalyticsService()

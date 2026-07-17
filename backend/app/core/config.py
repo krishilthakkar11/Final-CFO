@@ -1,0 +1,33 @@
+import os
+from pathlib import Path
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
+
+# Calculate absolute path to the .env file in the backend directory
+BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
+env_path = os.path.join(BACKEND_DIR, ".env")
+
+class Settings(BaseSettings):
+    DATABASE_URL: str = Field(default="postgresql://cfo_admin:cfo_secure_password123@localhost:5432/cfo_lens_v2")
+    PORT: int = 8000
+    HOST: str = "0.0.0.0"
+    
+    # JWT security settings
+    JWT_SECRET_KEY: str = Field(default="cfo_super_secret_signing_key_for_jwt_tokens_2026_cfo_lens")
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    
+    # CORS settings (comma-separated origins)
+    CORS_ALLOWED_ORIGINS: str = "http://localhost:5173"
+
+    # SMTP Mail settings
+    SMTP_EMAIL: str | None = None
+    SMTP_PASSWORD: str | None = None
+
+    model_config = SettingsConfigDict(
+        env_file=env_path,
+        env_file_encoding="utf-8",
+        extra="ignore"
+    )
+
+settings = Settings()
