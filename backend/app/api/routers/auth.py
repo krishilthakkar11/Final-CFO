@@ -77,13 +77,12 @@ async def login(
     token = create_access_token(data={"sub": user.username, "token_version": user.token_version})
     
     # Set httpOnly cookie
-    is_secure = request.url.scheme == "https"
     response.set_cookie(
         key="cfo_session",
         value=token,
         httponly=True,
-        secure=is_secure,
-        samesite="lax",
+        secure=True,
+        samesite="none",
         max_age=1800, # 30 minutes in seconds
         path="/"
     )
@@ -106,7 +105,8 @@ async def logout(response: Response, current_user: Annotated[User, Depends(get_c
     response.delete_cookie(
         key="cfo_session",
         path="/",
-        samesite="lax"
+        secure=True,
+        samesite="none"
     )
     return {"message": "Logged out successfully"}
 
