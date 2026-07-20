@@ -427,38 +427,197 @@ class AnalyticsService:
             "group_names_lower": [g.lower() for g in target_groups]
         }).fetchall()
 
-        cat_map = {g.lower(): [] for g in target_groups}
+        cat_map = {g.lower(): set() for g in target_groups}
+        all_ledger_names = set()
         for root_cat, ledger_name in rows:
-            cat_map[root_cat.lower()].append(ledger_name)
+            cat_map[root_cat.lower()].add(ledger_name)
+            all_ledger_names.add(ledger_name)
 
-        current_assets_ledgers = cat_map["current assets"]
-        stock_ledgers = set(cat_map["stock-in-hand"])
-        
-        current_assets_ledgers = [l for l in current_assets_ledgers if l not in stock_ledgers]
-        current_liabilities_ledgers = cat_map["current liabilities"]
-        cash_ledgers = cat_map["cash-in-hand"]
-        bank_ledgers = cat_map["bank accounts"]
-        debtors_ledgers = cat_map["sundry debtors"]
-        creditors_ledgers = cat_map["sundry creditors"]
+        if not all_ledger_names:
+            return {
+                "current_assets": 0.0,
+                "current_liabilities": 0.0,
+                "cash_in_hand": 0.0,
+                "bank_accounts": 0.0,
+                "sundry_debtors": 0.0,
+                "sundry_creditors": 0.0,
+            }
 
-        # Balances are snapshot calculations using identical get_ledger_balance helper
-        current_assets_without_stock = self.get_ledger_balance(db, company_id, current_assets_ledgers, to_date, from_date)
-        
+        # 2. Fetch ledger metadata for all ledgers in 1 query
+        ledgers = db.execute(
+            text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
+            {"company_id": company_id, "ledger_names": list(all_ledger_names)}
+        ).fetchall()
+
+        # 3. Resolve P&L groups recursively
+        pl_groups_sql = """
+        WITH RECURSIVE pl_groups AS (
+            SELECT name FROM groups 
+            WHERE company_id = :company_id 
+              AND name IN ('Sales Accounts', 'Purchase Accounts', 'Direct Expenses', 'Indirect Expenses', 'Direct Incomes', 'Indirect Incomes')
+              AND is_deleted = FALSE
+            UNION ALL
+            SELECT g.name FROM groups g
+            JOIN pl_groups pg ON g.parent_name = pg.name
+            WHERE g.company_id = :company_id AND g.is_deleted = FALSE
+        )
+        SELECT name FROM pl_groups;
+        """
+        pl_groups_result = db.execute(text(pl_groups_sql), {"company_id": company_id}).fetchall()
+        pl_group_names = {r[0] for r in pl_groups_result}
+
+        # Determine op_date
+        latest_vch_date = db.execute(
+            text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
+            {"company_id": company_id}
+        ).scalar()
+        ref_date = latest_vch_date if latest_vch_date else datetime.date.today()
+        fy_start_year_ref = ref_date.year if ref_date.month >= 4 else ref_date.year - 1
+        op_date = datetime.date(fy_start_year_ref, 4, 1)
+
+        to_date_str = to_date.strftime("%Y%m%d")
+
+        stock_or_special_bal = {}
+        bs_ledgers = []
+        pl_ledgers = []
+
+        for l in ledgers:
+            l_name, l_group, l_op_bal, l_is_deemed, l_tally_fields = l
+            if l_group.lower() == "stock-in-hand" or l_name in ("Sales Bills to Make", "Purchase Bills to Come"):
+                balance_val = 0.0
+                if l_tally_fields and "LEDGERCLOSINGVALUES.LIST" in l_tally_fields:
+                    closing_values = l_tally_fields["LEDGERCLOSINGVALUES.LIST"]
+                    if isinstance(closing_values, dict):
+                        closing_values = [closing_values]
+                    elif not isinstance(closing_values, list):
+                        closing_values = []
+                    
+                    latest_val = None
+                    for cv in closing_values:
+                        cv_date = cv.get("DATE")
+                        if cv_date and cv_date <= to_date_str:
+                            if latest_val is None or cv_date > latest_val.get("DATE", ""):
+                                latest_val = cv
+                    
+                    if latest_val:
+                        try:
+                            if l_name in ("Sales Bills to Make", "Purchase Bills to Come"):
+                                balance_val = float(latest_val.get("AMOUNT", "0"))
+                            else:
+                                balance_val = abs(float(latest_val.get("AMOUNT", "0")))
+                        except ValueError:
+                            balance_val = 0.0
+                else:
+                    op_val = float(l_op_bal) if l_op_bal is not None else 0.0
+                    balance_val = op_val if l_is_deemed else -op_val
+                stock_or_special_bal[l_name] = balance_val
+            elif l_group in pl_group_names:
+                pl_ledgers.append(l_name)
+            else:
+                bs_ledgers.append(l)
+
+        # 4. Batch query movements for BS ledgers
+        bs_bal_map = {}
+        if bs_ledgers:
+            bs_names = [l[0] for l in bs_ledgers]
+            sql_m_to = """
+            SELECT le.ledger_name, SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
+            FROM ledger_entries le
+            JOIN vouchers v ON le.voucher_id = v.voucher_id
+            WHERE le.company_id = :company_id 
+              AND le.ledger_name = ANY(:ledger_names)
+              AND v.date <= :to_date
+              AND NOT (v.voucher_type = ANY(:excluded_types))
+            GROUP BY le.ledger_name;
+            """
+            m_to_rows = db.execute(text(sql_m_to), {
+                "company_id": company_id,
+                "ledger_names": bs_names,
+                "to_date": to_date,
+                "excluded_types": EXCLUDED_VOUCHER_TYPES
+            }).fetchall()
+            m_to_map = {r[0]: float(r[1]) for r in m_to_rows}
+
+            sql_m_op = """
+            SELECT le.ledger_name, SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
+            FROM ledger_entries le
+            JOIN vouchers v ON le.voucher_id = v.voucher_id
+            WHERE le.company_id = :company_id 
+              AND le.ledger_name = ANY(:ledger_names)
+              AND v.date < :op_date
+              AND NOT (v.voucher_type = ANY(:excluded_types))
+            GROUP BY le.ledger_name;
+            """
+            m_op_rows = db.execute(text(sql_m_op), {
+                "company_id": company_id,
+                "ledger_names": bs_names,
+                "op_date": op_date,
+                "excluded_types": EXCLUDED_VOUCHER_TYPES
+            }).fetchall()
+            m_op_map = {r[0]: float(r[1]) for r in m_op_rows}
+
+            for l in bs_ledgers:
+                l_name, _, l_op_bal, l_is_deemed, _ = l
+                op_b = float(l_op_bal) if l_op_bal is not None else 0.0
+                init_b = op_b if l_is_deemed else -op_b
+                net_b = init_b + m_to_map.get(l_name, 0.0) - m_op_map.get(l_name, 0.0)
+                bs_bal_map[l_name] = net_b
+
+        # 5. Batch query movements for PL ledgers
+        pl_bal_map = {}
+        if pl_ledgers:
+            ref_d = to_date
+            fy_start_yr = ref_d.year - 1 if ref_d.month in (1, 2, 3) else ref_d.year
+            fy_start = datetime.date(fy_start_yr, 4, 1)
+            
+            if to_date >= fy_start:
+                sql_pl = """
+                SELECT le.ledger_name, SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
+                FROM ledger_entries le
+                JOIN vouchers v ON le.voucher_id = v.voucher_id
+                WHERE le.company_id = :company_id 
+                  AND le.ledger_name = ANY(:ledger_names)
+                  AND v.date >= :fy_start
+                  AND v.date <= :to_date
+                  AND NOT (v.voucher_type = ANY(:excluded_types))
+                GROUP BY le.ledger_name;
+                """
+                pl_rows = db.execute(text(sql_pl), {
+                    "company_id": company_id,
+                    "ledger_names": pl_ledgers,
+                    "fy_start": fy_start,
+                    "to_date": to_date,
+                    "excluded_types": EXCLUDED_VOUCHER_TYPES
+                }).fetchall()
+                pl_bal_map = {r[0]: float(r[1]) for r in pl_rows}
+
+        # Combine all ledger balances into master map
+        master_bal = {}
+        master_bal.update(stock_or_special_bal)
+        master_bal.update(bs_bal_map)
+        master_bal.update(pl_bal_map)
+
+        # Helper to sum balances for a category ledger set
+        def sum_ledger_set(ledger_set):
+            return sum(master_bal.get(l, 0.0) for l in ledger_set)
+
+        current_assets_ledgers = cat_map["current assets"] - cat_map["stock-in-hand"]
+        current_assets_without_stock = sum_ledger_set(current_assets_ledgers)
+
         company = db.query(Company).filter(Company.company_id == company_id).first()
         is_integrated = company.is_integrated if company and company.is_integrated is not None else True
 
         if is_integrated:
             stock_bal = self.get_stock_items_balance(db, company_id, to_date)
         else:
-            stock_bal = self.get_ledger_balance(db, company_id, list(stock_ledgers), to_date, from_date)
-        
-        current_assets = current_assets_without_stock + stock_bal
+            stock_bal = sum_ledger_set(cat_map["stock-in-hand"])
 
-        current_liabilities = self.get_ledger_balance(db, company_id, current_liabilities_ledgers, to_date, from_date)
-        cash_in_hand = self.get_ledger_balance(db, company_id, cash_ledgers, to_date, from_date)
-        bank_accounts = self.get_ledger_balance(db, company_id, bank_ledgers, to_date, from_date)
-        sundry_debtors = self.get_ledger_balance(db, company_id, debtors_ledgers, to_date, from_date)
-        sundry_creditors = self.get_ledger_balance(db, company_id, creditors_ledgers, to_date, from_date)
+        current_assets = current_assets_without_stock + stock_bal
+        current_liabilities = sum_ledger_set(cat_map["current liabilities"])
+        cash_in_hand = sum_ledger_set(cat_map["cash-in-hand"])
+        bank_accounts = sum_ledger_set(cat_map["bank accounts"])
+        sundry_debtors = sum_ledger_set(cat_map["sundry debtors"])
+        sundry_creditors = sum_ledger_set(cat_map["sundry creditors"])
 
         return {
             "current_assets": current_assets,
