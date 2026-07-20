@@ -21,6 +21,18 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+import time
+from fastapi import Request
+
+@app.middleware("http")
+async def add_process_time_header(request: Request, call_next):
+    start_time = time.time()
+    response = await call_next(request)
+    process_time = (time.time() - start_time) * 1000
+    print(f"[TIMING] {request.method} {request.url.path} - {process_time:.2f}ms")
+    response.headers["X-Process-Time-Ms"] = f"{process_time:.2f}"
+    return response
+
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users_router, prefix="/api/v1/users", tags=["users"])
 app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"])
