@@ -394,53 +394,74 @@ class AnalyticsService:
     def get_assets_liabilities(self, db: Session, company_id: str, to_date: datetime.date, from_date: datetime.date | None = None) -> Dict[str, float]:
         """
         Calculates balances of Current Assets, Current Liabilities, Cash-in-hand, and Bank Accounts up to to_date.
+        Batch group-tree resolution design for 100% accounting precision.
         """
         if from_date is None:
-            # Determine the financial year start date containing to_date
             if to_date.month in (1, 2, 3):
                 fy_start_year = to_date.year - 1
             else:
                 fy_start_year = to_date.year
             from_date = datetime.date(fy_start_year, 4, 1)
 
-        current_assets_ledgers = self.get_group_ledgers(db, company_id, ["Current Assets"])
-        stock_ledgers = self.get_group_ledgers(db, company_id, ["Stock-in-Hand"])
+        target_groups = ["Current Assets", "Stock-in-Hand", "Current Liabilities", "Cash-in-Hand", "Bank Accounts", "Sundry Debtors", "Sundry Creditors"]
         
-        # Exclude stock ledgers from standard current assets calculation
+        # Batch resolve all 7 category ledger lists in 1 single SQL query instead of 7 separate queries
+        sql_batch_groups = """
+        WITH RECURSIVE cat_tree AS (
+            SELECT name AS root_cat, name AS group_name
+            FROM groups
+            WHERE company_id = :company_id AND LOWER(name) = ANY(:group_names_lower)
+            UNION ALL
+            SELECT ct.root_cat, g.name AS group_name
+            FROM groups g
+            JOIN cat_tree ct ON LOWER(g.parent_name) = LOWER(ct.group_name)
+            WHERE g.company_id = :company_id
+        )
+        SELECT ct.root_cat, l.name
+        FROM ledgers l
+        JOIN cat_tree ct ON LOWER(l.group_name) = LOWER(ct.group_name)
+        WHERE l.company_id = :company_id AND l.is_deleted = FALSE;
+        """
+        rows = db.execute(text(sql_batch_groups), {
+            "company_id": company_id,
+            "group_names_lower": [g.lower() for g in target_groups]
+        }).fetchall()
+
+        cat_map = {g.lower(): [] for g in target_groups}
+        for root_cat, ledger_name in rows:
+            cat_map[root_cat.lower()].append(ledger_name)
+
+        current_assets_ledgers = cat_map["current assets"]
+        stock_ledgers = set(cat_map["stock-in-hand"])
+        
         current_assets_ledgers = [l for l in current_assets_ledgers if l not in stock_ledgers]
+        current_liabilities_ledgers = cat_map["current liabilities"]
+        cash_ledgers = cat_map["cash-in-hand"]
+        bank_ledgers = cat_map["bank accounts"]
+        debtors_ledgers = cat_map["sundry debtors"]
+        creditors_ledgers = cat_map["sundry creditors"]
 
-        current_liabilities_ledgers = self.get_group_ledgers(db, company_id, ["Current Liabilities"])
-        cash_ledgers = self.get_group_ledgers(db, company_id, ["Cash-in-Hand"])
-        bank_ledgers = self.get_group_ledgers(db, company_id, ["Bank Accounts"])
-        debtors_ledgers = self.get_group_ledgers(db, company_id, ["Sundry Debtors"])
-        creditors_ledgers = self.get_group_ledgers(db, company_id, ["Sundry Creditors"])
-
-        # Balances are snapshot calculations
-        current_assets_without_stock = self.get_ledger_balance(db, company_id, current_assets_ledgers, to_date)
+        # Balances are snapshot calculations using identical get_ledger_balance helper
+        current_assets_without_stock = self.get_ledger_balance(db, company_id, current_assets_ledgers, to_date, from_date)
         
-        # Check if inventory integration is enabled for the company
         company = db.query(Company).filter(Company.company_id == company_id).first()
         is_integrated = company.is_integrated if company and company.is_integrated is not None else True
 
         if is_integrated:
-            # If integrated, ignore manual stock ledgers and use only the stock items valuation
             stock_bal = self.get_stock_items_balance(db, company_id, to_date)
         else:
-            # If not integrated, ignore stock items valuation and use only the manual stock ledgers balance
-            stock_bal = self.get_ledger_balance(db, company_id, stock_ledgers, to_date)
+            stock_bal = self.get_ledger_balance(db, company_id, list(stock_ledgers), to_date, from_date)
         
         current_assets = current_assets_without_stock + stock_bal
 
-        current_liabilities = self.get_ledger_balance(db, company_id, current_liabilities_ledgers, to_date)
-        cash_in_hand = self.get_ledger_balance(db, company_id, cash_ledgers, to_date)
-        bank_accounts = self.get_ledger_balance(db, company_id, bank_ledgers, to_date)
-        sundry_debtors = self.get_ledger_balance(db, company_id, debtors_ledgers, to_date)
-        sundry_creditors = self.get_ledger_balance(db, company_id, creditors_ledgers, to_date)
+        current_liabilities = self.get_ledger_balance(db, company_id, current_liabilities_ledgers, to_date, from_date)
+        cash_in_hand = self.get_ledger_balance(db, company_id, cash_ledgers, to_date, from_date)
+        bank_accounts = self.get_ledger_balance(db, company_id, bank_ledgers, to_date, from_date)
+        sundry_debtors = self.get_ledger_balance(db, company_id, debtors_ledgers, to_date, from_date)
+        sundry_creditors = self.get_ledger_balance(db, company_id, creditors_ledgers, to_date, from_date)
 
         return {
             "current_assets": current_assets,
-            # Liabilities are Credit-normal: get_ledger_balance returns negative for Cr
-            # Negate to present as a positive magnitude for display
             "current_liabilities": -current_liabilities,
             "cash_in_hand": cash_in_hand,
             "bank_accounts": bank_accounts,
