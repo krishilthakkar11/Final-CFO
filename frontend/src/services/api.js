@@ -1,7 +1,10 @@
 const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
+// Client-side in-memory cache map for SWR (Stale-While-Revalidate)
+const clientCache = new Map();
+
 /**
- * Generic fetch wrapper with error handling.
+ * Generic fetch wrapper with error handling & SWR client caching.
  */
 async function request(endpoint, params = {}, options = {}) {
   const url = new URL(`${BASE_URL}${endpoint}`);
@@ -10,6 +13,29 @@ async function request(endpoint, params = {}, options = {}) {
       url.searchParams.append(key, value);
     }
   });
+
+  const urlString = url.toString();
+  const isGet = !options.method || options.method.toUpperCase() === 'GET';
+
+  // Return cached result instantly (0ms) if fresh within 3 minutes, then revalidate in background
+  if (isGet && clientCache.has(urlString)) {
+    const cachedEntry = clientCache.get(urlString);
+    if (Date.now() - cachedEntry.timestamp < 180000) {
+      // Trigger silent background revalidation
+      fetch(urlString, {
+        ...options,
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...options.headers },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data) clientCache.set(urlString, { data, timestamp: Date.now() });
+        })
+        .catch(() => {});
+
+      return cachedEntry.data;
+    }
+  }
 
   const fetchOptions = {
     ...options,
@@ -20,7 +46,7 @@ async function request(endpoint, params = {}, options = {}) {
     },
   };
 
-  const response = await fetch(url.toString(), fetchOptions);
+  const response = await fetch(urlString, fetchOptions);
   
   // For HTTP 204 No Content, return null instead of trying to parse JSON
   if (response.status === 204) {
@@ -31,7 +57,12 @@ async function request(endpoint, params = {}, options = {}) {
     const error = await response.json().catch(() => ({ detail: 'Network error' }));
     throw new Error(error.detail || `API Error: ${response.status}`);
   }
-  return response.json();
+
+  const data = await response.json();
+  if (isGet && data) {
+    clientCache.set(urlString, { data, timestamp: Date.now() });
+  }
+  return data;
 }
 
 // --- Analytics Endpoints ---

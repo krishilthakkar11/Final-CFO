@@ -198,6 +198,8 @@ def validate_company(db: Session, company_id: str, current_user: User):
     return company
 
 
+from app.core.cache import cache_response
+
 # --- Endpoints ---
 
 @router.get("/companies", response_model=List[CompanyResponse])
@@ -232,6 +234,7 @@ def list_companies(
 
 
 @router.get("/group-breakdown", response_model=List[LedgerBreakdownEntry])
+@cache_response()
 def get_group_breakdown(
     company_id: str,
     group_name: str,
@@ -1095,6 +1098,7 @@ def get_receivables_payment_performance(
 
 
 @router.get("/balance-sheet", response_model=BalanceSheetResponse)
+@cache_response()
 def get_balance_sheet(
     company_id: str,
     from_date: datetime.date,
@@ -1218,6 +1222,7 @@ def get_balance_sheet(
 
 
 @router.get("/profit-loss-breakdown", response_model=ProfitLossBreakdownResponse)
+@cache_response()
 def get_profit_loss_breakdown(
     company_id: str,
     from_date: datetime.date,

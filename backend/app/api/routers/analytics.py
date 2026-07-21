@@ -88,9 +88,12 @@ def validate_company(db: Session, company_id: str, current_user: User):
             )
     return company
 
+from app.core.cache import cache_response
+
 # --- Endpoints ---
 
 @router.get("/trading-details", response_model=TradingDetailsResponse)
+@cache_response()
 def get_trading_details(
     company_id: str,
     from_date: datetime.date,
@@ -111,6 +114,7 @@ def get_trading_details(
         )
 
 @router.get("/cash-flow", response_model=CashFlowResponse)
+@cache_response()
 def get_cash_flow(
     company_id: str,
     from_date: datetime.date,
@@ -131,6 +135,7 @@ def get_cash_flow(
         )
 
 @router.get("/assets-liabilities", response_model=AssetsLiabilitiesResponse)
+@cache_response()
 def get_assets_liabilities(
     company_id: str,
     to_date: datetime.date,
@@ -151,6 +156,7 @@ def get_assets_liabilities(
         )
 
 @router.get("/sales-purchase-trends", response_model=List[TrendEntry])
+@cache_response()
 def get_sales_purchase_trends(
     company_id: str,
     from_date: datetime.date,
@@ -171,6 +177,7 @@ def get_sales_purchase_trends(
         )
 
 @router.get("/ratios", response_model=RatioResponse)
+@cache_response()
 def get_ratios(
     company_id: str,
     from_date: datetime.date,

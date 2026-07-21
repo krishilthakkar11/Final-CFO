@@ -416,6 +416,11 @@ def run_sync():
             # Update last sync time
             comp.last_sync_time = datetime.datetime.now(datetime.timezone.utc)
             db.commit()
+
+            # Post-commit cache invalidation: Only fires after successful commit
+            from app.core.cache import cfo_cache
+            purged = cfo_cache.invalidate_company(str(comp.company_id))
+            print(f"  * Cache invalidated for {comp.name}: Purged {purged} entries.")
         
         print("\n--- SYNC METRICS COMPLETED ---")
         for comp in companies:
