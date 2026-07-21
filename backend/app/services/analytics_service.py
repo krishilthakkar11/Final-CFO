@@ -249,7 +249,7 @@ class AnalyticsService:
                 bs_names.append(lname)
 
         if bs_names:
-            # Query net movements from op_date up to to_date in 1 single query
+            # Query net movements up to to_date in 1 single query
             sql_mv = """
             SELECT le.ledger_name,
                    COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0) AS net_mv
@@ -257,14 +257,13 @@ class AnalyticsService:
             JOIN vouchers v ON le.voucher_id = v.voucher_id
             WHERE le.company_id = :company_id
               AND le.ledger_name = ANY(:ledger_names)
-              AND v.date >= :op_date AND v.date <= :to_date
+              AND v.date <= :to_date
               AND NOT (v.voucher_type = ANY(:excluded_types))
             GROUP BY le.ledger_name;
             """
             rows = db.execute(text(sql_mv), {
                 "company_id": company_id,
                 "ledger_names": bs_names,
-                "op_date": op_date,
                 "to_date": to_date,
                 "excluded_types": EXCLUDED_VOUCHER_TYPES
             }).fetchall()
