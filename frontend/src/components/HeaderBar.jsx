@@ -1,6 +1,7 @@
 import { useDashboard } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import AuditBadge from './AuditBadge';
 
 const PRESETS = ['FY 25-26', 'FY 24-25', 'FY 23-24', 'FY 22-23', 'FY 21-22', 'FY 20-21'];
 
@@ -53,6 +54,9 @@ export default function HeaderBar() {
               ))}
             </select>
           )}
+
+          {/* Audit Badge */}
+          <AuditBadge />
 
           {/* Compare Period Toggle */}
           <label className="inline-flex items-center gap-2 cursor-pointer select-none py-1.5 px-2 bg-slate-50 border border-[#e3e8ee] hover:bg-slate-100 rounded-[6px] transition-colors">

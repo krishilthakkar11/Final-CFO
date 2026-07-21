@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.core.db import get_db
 from app.services.analytics_service import analytics_service
+from app.services.audit_service import audit_service
 from app.models.company import Company
 from app.api.deps import get_current_user
 from app.models.user import User
@@ -1311,6 +1312,31 @@ def get_profit_loss_breakdown(
         gross_profit=trading["gross_profit"],
         net_profit=trading["net_profit"]
     )
+
+
+@router.get("/audit-status")
+@cache_response(ttl_seconds=21600)
+def get_company_audit_status(
+    company_id: str,
+    to_date: datetime.date,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+    from_date: datetime.date | None = None,
+) -> Dict[str, Any]:
+    """
+    Performs live automated reconciliation & data integrity audit for the selected company and period.
+    """
+    validate_company(db, company_id, current_user)
+
+    if from_date is None:
+        if to_date.month in (1, 2, 3):
+            fy_start_year = to_date.year - 1
+        else:
+            fy_start_year = to_date.year
+        from_date = datetime.date(fy_start_year, 4, 1)
+
+    return audit_service.audit_company(db, company_id, from_date, to_date)
+
 
 
 
