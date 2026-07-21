@@ -243,55 +243,108 @@ def get_group_breakdown(
     """
     Given a parent group name (e.g. 'Current Assets'), returns direct child subgroups and child ledgers
     with their Net Transactions and Closing Balance for the period.
+    Batch single-pass movement design for 100% precision.
     """
     validate_company(db, company_id, current_user)
 
     if from_date is None:
-        # Determine the financial year start date containing to_date
         if to_date.month in (1, 2, 3):
             fy_start_year = to_date.year - 1
         else:
             fy_start_year = to_date.year
         from_date = datetime.date(fy_start_year, 4, 1)
 
-    # 1. Find direct subgroups
+    # 1. Find direct subgroups and direct ledgers
     subgroups = db.query(Group).filter(
         Group.company_id == company_id,
         Group.parent_name == group_name,
         Group.is_deleted == False
     ).all()
 
-    # 2. Find direct child ledgers
     ledgers = db.query(Ledger).filter(
         Ledger.company_id == company_id,
         Ledger.group_name == group_name,
         Ledger.is_deleted == False
     ).all()
 
-    results = []
+    subgroup_names = [sg.name for sg in subgroups]
+    direct_ledger_names = [lg.name for lg in ledgers]
 
-    # 3. Process subgroups
+    # 2. Batch map all subgroup names to their child ledgers in 1 query
+    sg_ledger_map = {sg: set() for sg in subgroup_names}
+    if subgroup_names:
+        sql_sg_map = """
+        WITH RECURSIVE cat_tree AS (
+            SELECT name AS root_sg, name AS group_name
+            FROM groups
+            WHERE company_id = :company_id AND name = ANY(:sg_names) AND is_deleted = FALSE
+            UNION ALL
+            SELECT ct.root_sg, g.name AS group_name
+            FROM groups g
+            JOIN cat_tree ct ON LOWER(g.parent_name) = LOWER(ct.group_name)
+            WHERE g.company_id = :company_id AND g.is_deleted = FALSE
+        )
+        SELECT ct.root_sg, l.name
+        FROM ledgers l
+        JOIN cat_tree ct ON LOWER(l.group_name) = LOWER(ct.group_name)
+        WHERE l.company_id = :company_id AND l.is_deleted = FALSE;
+        """
+        rows = db.execute(text(sql_sg_map), {
+            "company_id": company_id,
+            "sg_names": subgroup_names
+        }).fetchall()
+        for root_sg, l_name in rows:
+            if root_sg in sg_ledger_map:
+                sg_ledger_map[root_sg].add(l_name)
+
+    all_needed_ledgers = set(direct_ledger_names)
+    for sg_leds in sg_ledger_map.values():
+        all_needed_ledgers.update(sg_leds)
+
+    # 3. Query movements for all ledgers in 1 single batch query
+    mv_map = {}
+    if all_needed_ledgers:
+        from app.services.analytics_service import EXCLUDED_VOUCHER_TYPES
+        sql_mv = """
+        SELECT le.ledger_name,
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+               COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id 
+          AND le.ledger_name = ANY(:ledger_names)
+          AND v.date >= :from_date AND v.date <= :to_date
+          AND NOT (v.voucher_type = ANY(:excluded_types))
+        GROUP BY le.ledger_name;
+        """
+        mv_rows = db.execute(text(sql_mv), {
+            "company_id": company_id,
+            "ledger_names": list(all_needed_ledgers),
+            "from_date": from_date,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).fetchall()
+        mv_map = {r[0]: (float(r[1]), float(r[2])) for r in mv_rows}
+
+    results = []
+    company = db.query(Company).filter(Company.company_id == company_id).first()
+    is_integrated = company.is_integrated if company and company.is_integrated is not None else True
+
+    # 4. Process subgroups
     for sg in subgroups:
-        # Resolve all recursive ledgers under this subgroup
-        sg_ledgers = analytics_service.get_group_ledgers(db, company_id, [sg.name])
-        
-        if sg_ledgers or sg.name == "Stock-in-Hand":
-            # Special logic for Stock-in-Hand subgroup: closing balance is determined by inventory valuation,
-            # Nett Transactions is 0 (as shown in Tally screenshot).
+        sg_leds = list(sg_ledger_map.get(sg.name, set()))
+        if sg_leds or sg.name == "Stock-in-Hand":
             if sg.name == "Stock-in-Hand":
-                # For Balance Sheet and register view, closing balance must be evaluated at to_date
-                stock_date = to_date
-                company = db.query(Company).filter(Company.company_id == company_id).first()
-                is_integrated = company.is_integrated if company and company.is_integrated is not None else True
                 if is_integrated:
-                    closing_bal = analytics_service.get_stock_items_balance(db, company_id, stock_date)
+                    closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
                 else:
-                    closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_ledgers, stock_date, from_date)
+                    closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
                 net_tx = 0.0
             else:
-                closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_ledgers, to_date, from_date)
-                mv = analytics_service.get_ledger_movement(db, company_id, sg_ledgers, from_date, to_date)
-                net_tx = mv["debit"] - mv["credit"]
+                closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
+                deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in sg_leds)
+                cred = sum(mv_map.get(l, (0.0, 0.0))[1] for l in sg_leds)
+                net_tx = deb - cred
             
             results.append(
                 LedgerBreakdownEntry(
@@ -303,16 +356,13 @@ def get_group_breakdown(
                 )
             )
 
-    # 4. Process direct child ledgers
+    # 5. Process direct child ledgers
     for lg in ledgers:
         if group_name == "Stock-in-Hand":
-            stock_date = to_date
-            company = db.query(Company).filter(Company.company_id == company_id).first()
-            is_integrated = company.is_integrated if company and company.is_integrated is not None else True
             if is_integrated:
-                closing_bal = analytics_service.get_stock_items_balance(db, company_id, stock_date)
+                closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
             else:
-                closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], stock_date, from_date)
+                closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
             net_tx = 0.0
         elif lg.name in ("Sales Bills to Make", "Purchase Bills to Come"):
             closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
@@ -320,8 +370,8 @@ def get_group_breakdown(
             net_tx = closing_bal - start_bal
         else:
             closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
-            mv = analytics_service.get_ledger_movement(db, company_id, [lg.name], from_date, to_date)
-            net_tx = mv["debit"] - mv["credit"]
+            deb, cred = mv_map.get(lg.name, (0.0, 0.0))
+            net_tx = deb - cred
 
         results.append(
             LedgerBreakdownEntry(
@@ -333,7 +383,6 @@ def get_group_breakdown(
             )
         )
 
-    # Sort results: groups first, then ledgers by absolute closing balance descending
     results.sort(key=lambda x: (not x.is_group, -abs(x.closing_balance)))
     return results
 

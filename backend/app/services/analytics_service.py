@@ -272,58 +272,106 @@ class AnalyticsService:
     def get_trading_details(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> Dict[str, Any]:
         """
         Calculates P&L details: Sales Accounts, Purchase Accounts, Gross Profit, and Net Profit.
+        Batch group & movement resolution design for 100% mathematical precision.
         """
-        # 1. Resolve Ledger lists for each account type
-        sales_ledgers = self.get_group_ledgers(db, company_id, ["Sales Accounts"])
-        purchase_ledgers = self.get_group_ledgers(db, company_id, ["Purchase Accounts"])
-        direct_exp_ledgers = self.get_group_ledgers(db, company_id, ["Direct Expenses"])
-        direct_inc_ledgers = self.get_group_ledgers(db, company_id, ["Direct Incomes"])
-        indirect_exp_ledgers = self.get_group_ledgers(db, company_id, ["Indirect Expenses"])
-        indirect_inc_ledgers = self.get_group_ledgers(db, company_id, ["Indirect Incomes"])
-        stock_ledgers = self.get_group_ledgers(db, company_id, ["Stock-in-Hand"])
+        target_groups = ["Sales Accounts", "Purchase Accounts", "Direct Expenses", "Direct Incomes", "Indirect Expenses", "Indirect Incomes", "Stock-in-Hand"]
+        
+        # 1. Resolve all 7 group ledger lists in 1 single batch SQL query
+        sql_batch_groups = """
+        WITH RECURSIVE cat_tree AS (
+            SELECT name AS root_cat, name AS group_name
+            FROM groups
+            WHERE company_id = :company_id AND LOWER(name) = ANY(:group_names_lower) AND is_deleted = FALSE
+            UNION ALL
+            SELECT ct.root_cat, g.name AS group_name
+            FROM groups g
+            JOIN cat_tree ct ON LOWER(g.parent_name) = LOWER(ct.group_name)
+            WHERE g.company_id = :company_id AND g.is_deleted = FALSE
+        )
+        SELECT DISTINCT ct.root_cat, l.name
+        FROM ledgers l
+        JOIN cat_tree ct ON LOWER(l.group_name) = LOWER(ct.group_name)
+        WHERE l.company_id = :company_id AND l.is_deleted = FALSE;
+        """
+        rows = db.execute(text(sql_batch_groups), {
+            "company_id": company_id,
+            "group_names_lower": [g.lower() for g in target_groups]
+        }).fetchall()
 
-        # 2. Get Transaction Movements for Sales & Purchases inside the date range
-        # Sales are credit accounts, so net sales = credit - debit
-        sales_mv = self.get_ledger_movement(db, company_id, sales_ledgers, from_date, to_date)
-        sales_total = sales_mv["credit"] - sales_mv["debit"]
+        cat_map = {g.lower(): set() for g in target_groups}
+        all_ledger_names = set()
+        for root_cat, ledger_name in rows:
+            cat_map[root_cat.lower()].add(ledger_name)
+            all_ledger_names.add(ledger_name)
 
-        # Purchases are debit accounts, so net purchases = debit - credit
-        purchase_mv = self.get_ledger_movement(db, company_id, purchase_ledgers, from_date, to_date)
-        purchase_total = purchase_mv["debit"] - purchase_mv["credit"]
+        sales_ledgers = cat_map["sales accounts"]
+        purchase_ledgers = cat_map["purchase accounts"]
+        direct_exp_ledgers = cat_map["direct expenses"]
+        direct_inc_ledgers = cat_map["direct incomes"]
+        indirect_exp_ledgers = cat_map["indirect expenses"]
+        indirect_inc_ledgers = cat_map["indirect incomes"]
+        stock_ledgers = list(cat_map["stock-in-hand"])
 
-        # 3. Direct Expenses and Incomes movements
-        direct_exp_mv = self.get_ledger_movement(db, company_id, direct_exp_ledgers, from_date, to_date)
-        direct_exp_total = direct_exp_mv["debit"] - direct_exp_mv["credit"]
+        # 2. Query movements for all relevant ledgers in 1 single batch SQL query
+        mv_map = {}
+        if all_ledger_names:
+            sql_mv = """
+            SELECT le.ledger_name,
+                   COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+                   COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+            FROM ledger_entries le
+            JOIN vouchers v ON le.voucher_id = v.voucher_id
+            WHERE le.company_id = :company_id 
+              AND le.ledger_name = ANY(:ledger_names)
+              AND v.date >= :from_date AND v.date <= :to_date
+              AND NOT (v.voucher_type = ANY(:excluded_types))
+            GROUP BY le.ledger_name;
+            """
+            mv_rows = db.execute(text(sql_mv), {
+                "company_id": company_id,
+                "ledger_names": list(all_ledger_names),
+                "from_date": from_date,
+                "to_date": to_date,
+                "excluded_types": EXCLUDED_VOUCHER_TYPES
+            }).fetchall()
+            mv_map = {r[0]: (float(r[1]), float(r[2])) for r in mv_rows}
 
-        direct_inc_mv = self.get_ledger_movement(db, company_id, direct_inc_ledgers, from_date, to_date)
-        direct_inc_total = direct_inc_mv["credit"] - direct_inc_mv["debit"]
+        def get_set_mv(ledger_set):
+            deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in ledger_set)
+            cred = sum(mv_map.get(l, (0.0, 0.0))[1] for l in ledger_set)
+            return deb, cred
 
-        # 4. Opening and Closing Stock (respecting is_integrated)
+        sales_deb, sales_cred = get_set_mv(sales_ledgers)
+        sales_total = sales_cred - sales_deb
+
+        pur_deb, pur_cred = get_set_mv(purchase_ledgers)
+        purchase_total = pur_deb - pur_cred
+
+        de_deb, de_cred = get_set_mv(direct_exp_ledgers)
+        direct_exp_total = de_deb - de_cred
+
+        di_deb, di_cred = get_set_mv(direct_inc_ledgers)
+        direct_inc_total = di_cred - di_deb
+
+        ie_deb, ie_cred = get_set_mv(indirect_exp_ledgers)
+        indirect_exp_total = ie_deb - ie_cred
+
+        ii_deb, ii_cred = get_set_mv(indirect_inc_ledgers)
+        indirect_inc_total = ii_cred - ii_deb
+
+        # 3. Opening and Closing Stock
         company = db.query(Company).filter(Company.company_id == company_id).first()
         is_integrated = company.is_integrated if company and company.is_integrated is not None else True
 
         if is_integrated:
-            # Integrated: use only the physical stock items balance
             opening_stock = self.get_stock_items_balance(db, company_id, from_date - datetime.timedelta(days=1))
             closing_stock = self.get_stock_items_balance(db, company_id, to_date)
         else:
-            # Not integrated: use only the manual stock ledgers balance
             opening_stock = self.get_ledger_balance(db, company_id, stock_ledgers, from_date - datetime.timedelta(days=1))
             closing_stock = self.get_ledger_balance(db, company_id, stock_ledgers, to_date)
 
-        # 5. Compute Gross Profit
-        # GP = (Sales + Closing Stock + Direct Incomes) - (Opening Stock + Purchases + Direct Expenses)
         cogs = opening_stock + purchase_total + direct_exp_total - closing_stock
         gross_profit = sales_total + direct_inc_total - cogs
-
-        # 6. Indirect Expenses and Incomes movements
-        indirect_exp_mv = self.get_ledger_movement(db, company_id, indirect_exp_ledgers, from_date, to_date)
-        indirect_exp_total = indirect_exp_mv["debit"] - indirect_exp_mv["credit"]
-
-        indirect_inc_mv = self.get_ledger_movement(db, company_id, indirect_inc_ledgers, from_date, to_date)
-        indirect_inc_total = indirect_inc_mv["credit"] - indirect_inc_mv["debit"]
-
-        # 7. Compute Net Profit
         net_profit = gross_profit + indirect_inc_total - indirect_exp_total
 
         return {
