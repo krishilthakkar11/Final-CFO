@@ -368,15 +368,16 @@ def get_group_breakdown(
 
     # 5. Process direct child ledgers
     if direct_ledger_names:
+        direct_balances = analytics_service.get_batch_ledger_balances(db, company_id, direct_ledger_names, to_date)
         for lg in ledgers:
             if group_name == "Stock-in-Hand":
                 if is_integrated:
                     closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
                 else:
-                    closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
+                    closing_bal = direct_balances.get(lg.name, 0.0)
                 net_tx = 0.0
             elif lg.name in ("Sales Bills to Make", "Purchase Bills to Come"):
-                closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
+                closing_bal = direct_balances.get(lg.name, 0.0)
                 start_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], from_date - datetime.timedelta(days=1))
                 net_tx = closing_bal - start_bal
             else:
@@ -385,7 +386,7 @@ def get_group_breakdown(
                 if is_pl_context:
                     closing_bal = net_tx
                 else:
-                    closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
+                    closing_bal = direct_balances.get(lg.name, 0.0)
 
             results.append(
                 LedgerBreakdownEntry(
@@ -1069,11 +1070,14 @@ def get_receivables_payment_performance(
 
     days_in_period = (to_date - from_date).days + 1
 
+    # 3. Batch query closing balances for all debtors in 1 single query
+    debtor_balances = analytics_service.get_batch_ledger_balances(db, company_id, debtors, to_date)
+
     results = []
 
-    # 3. For each debtor, calculate closing balance and receivable turnover days
+    # 4. For each debtor, calculate receivable turnover days
     for d_name in debtors:
-        closing_balance = analytics_service.get_ledger_balance(db, company_id, [d_name], to_date, from_date)
+        closing_balance = debtor_balances.get(d_name, 0.0)
         sales = sales_dict.get(d_name, 0.0)
         
         # Only add to list if there is some activity
