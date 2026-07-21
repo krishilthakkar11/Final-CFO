@@ -4,7 +4,7 @@ import functools
 from typing import Any, Dict, Set, Tuple, Callable
 
 class CFOInflightCache:
-    def __init__(self, default_ttl: int = 3600):
+    def __init__(self, default_ttl: int = 21600):
         self.default_ttl = default_ttl
         self._store: Dict[str, Tuple[float, Any]] = {}
         self._company_index: Dict[str, Set[str]] = {}

@@ -17,10 +17,11 @@ async function request(endpoint, params = {}, options = {}) {
   const urlString = url.toString();
   const isGet = !options.method || options.method.toUpperCase() === 'GET';
 
-  // Return cached result instantly (0ms) if fresh within 3 minutes, then revalidate in background
+  // Return cached result instantly (0ms) if fresh within 6 hours (21,600,000 ms), then revalidate in background
+  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
   if (isGet && clientCache.has(urlString)) {
     const cachedEntry = clientCache.get(urlString);
-    if (Date.now() - cachedEntry.timestamp < 180000) {
+    if (Date.now() - cachedEntry.timestamp < SIX_HOURS_MS) {
       // Trigger silent background revalidation
       fetch(urlString, {
         ...options,
