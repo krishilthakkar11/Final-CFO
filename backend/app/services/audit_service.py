@@ -75,7 +75,7 @@ class AuditService:
         # TIER 2: GROUND-TRUTH CASH FLOW RECONCILIATION
         # ----------------------------------------------------
         cash_flow_data = analytics_service.get_cash_flow(db, company_id, from_date, to_date)
-        calc_net_flow = float(cash_flow_data.get("net_cash_flow", 0.0))
+        calc_net_flow = float(cash_flow_data.get("net_flow", cash_flow_data.get("net_cash_flow", 0.0)))
 
         cash_bank_ledgers = analytics_service.get_group_ledgers(db, company_id, ["Cash-in-Hand", "Bank Accounts"])
         op_date = from_date - datetime.timedelta(days=1)
