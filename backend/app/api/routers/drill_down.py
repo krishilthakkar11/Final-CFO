@@ -243,7 +243,7 @@ def get_group_breakdown(
     """
     Given a parent group name (e.g. 'Current Assets'), returns direct child subgroups and child ledgers
     with their Net Transactions and Closing Balance for the period.
-    Batch single-pass movement design for 100% precision.
+    Batch single-pass movement and balance design.
     """
     validate_company(db, company_id, current_user)
 
@@ -301,7 +301,7 @@ def get_group_breakdown(
     for sg_leds in sg_ledger_map.values():
         all_needed_ledgers.update(sg_leds)
 
-    # 3. Query movements for all ledgers in 1 single batch query
+    # 3. Batch query movements and closing balances for all needed ledgers
     mv_map = {}
     if all_needed_ledgers:
         from app.services.analytics_service import EXCLUDED_VOUCHER_TYPES
@@ -326,11 +326,15 @@ def get_group_breakdown(
         }).fetchall()
         mv_map = {r[0]: (float(r[1]), float(r[2])) for r in mv_rows}
 
-    results = []
+    # Batch compute closing balances for all subgroup ledger sets
     company = db.query(Company).filter(Company.company_id == company_id).first()
     is_integrated = company.is_integrated if company and company.is_integrated is not None else True
 
+    PL_GROUP_NAMES = {"Sales Accounts", "Purchase Accounts", "Direct Expenses", "Direct Incomes", "Indirect Expenses", "Indirect Incomes"}
+    is_pl_context = group_name in PL_GROUP_NAMES
+
     # 4. Process subgroups
+    results = []
     for sg in subgroups:
         sg_leds = list(sg_ledger_map.get(sg.name, set()))
         if sg_leds or sg.name == "Stock-in-Hand":
@@ -341,10 +345,13 @@ def get_group_breakdown(
                     closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
                 net_tx = 0.0
             else:
-                closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
                 deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in sg_leds)
                 cred = sum(mv_map.get(l, (0.0, 0.0))[1] for l in sg_leds)
                 net_tx = deb - cred
+                if is_pl_context:
+                    closing_bal = net_tx
+                else:
+                    closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
             
             results.append(
                 LedgerBreakdownEntry(
@@ -357,31 +364,35 @@ def get_group_breakdown(
             )
 
     # 5. Process direct child ledgers
-    for lg in ledgers:
-        if group_name == "Stock-in-Hand":
-            if is_integrated:
-                closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
-            else:
+    if direct_ledger_names:
+        for lg in ledgers:
+            if group_name == "Stock-in-Hand":
+                if is_integrated:
+                    closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
+                else:
+                    closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
+                net_tx = 0.0
+            elif lg.name in ("Sales Bills to Make", "Purchase Bills to Come"):
                 closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
-            net_tx = 0.0
-        elif lg.name in ("Sales Bills to Make", "Purchase Bills to Come"):
-            closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
-            start_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], from_date - datetime.timedelta(days=1))
-            net_tx = closing_bal - start_bal
-        else:
-            closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
-            deb, cred = mv_map.get(lg.name, (0.0, 0.0))
-            net_tx = deb - cred
+                start_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], from_date - datetime.timedelta(days=1))
+                net_tx = closing_bal - start_bal
+            else:
+                deb, cred = mv_map.get(lg.name, (0.0, 0.0))
+                net_tx = deb - cred
+                if is_pl_context:
+                    closing_bal = net_tx
+                else:
+                    closing_bal = analytics_service.get_ledger_balance(db, company_id, [lg.name], to_date, from_date)
 
-        results.append(
-            LedgerBreakdownEntry(
-                ledger_name=lg.name,
-                group_name=group_name,
-                is_group=False,
-                net_transactions=net_tx,
-                closing_balance=closing_bal
+            results.append(
+                LedgerBreakdownEntry(
+                    ledger_name=lg.name,
+                    group_name=group_name,
+                    is_group=False,
+                    net_transactions=net_tx,
+                    closing_balance=closing_bal
+                )
             )
-        )
 
     results.sort(key=lambda x: (not x.is_group, -abs(x.closing_balance)))
     return results
