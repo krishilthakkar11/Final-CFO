@@ -41,7 +41,12 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
   const [expanded, setExpanded] = useState({});
 
   useEffect(() => {
-    if (!isOpen || !selectedCompany) return;
+    if (!isOpen || !selectedCompany) {
+      setData(null);
+      setCompareData(null);
+      setExpanded({});
+      return;
+    }
     setLoading(true);
     setData(null);
     setCompareData(null);

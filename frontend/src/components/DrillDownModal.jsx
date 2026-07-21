@@ -100,6 +100,8 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
         }
       } else if (groupName) {
         setNavStack([groupName]);
+        setBreakdown([]);
+        setCompareBreakdown([]);
         setSelectedLedger(null);
         setMonthlySummary(null);
         setCompareMonthlySummary(null);
@@ -107,6 +109,15 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
         setVouchers([]);
         setViewMode('group');
       }
+    } else {
+      setNavStack([]);
+      setBreakdown([]);
+      setCompareBreakdown([]);
+      setSelectedLedger(null);
+      setMonthlySummary(null);
+      setCompareMonthlySummary(null);
+      setSelectedMonth(null);
+      setVouchers([]);
     }
   }, [isOpen, groupName, ledgerName, selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate]);
 

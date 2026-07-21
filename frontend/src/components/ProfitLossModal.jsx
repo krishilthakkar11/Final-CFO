@@ -41,7 +41,12 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
   const [expanded, setExpanded] = useState({});
 
   useEffect(() => {
-    if (!isOpen || !selectedCompany) return;
+    if (!isOpen || !selectedCompany) {
+      setData(null);
+      setCompareData(null);
+      setExpanded({});
+      return;
+    }
     setLoading(true);
     setData(null);
     setCompareData(null);
