@@ -129,13 +129,15 @@ export function DashboardProvider({ children }) {
     try {
       const companyId = selectedCompany.company_id;
 
-      // Build primary promises
+      // Build primary promises to warm all dashboard cards, modals, and statements
       const primaryPromises = [
         api.fetchTradingDetails(companyId, fromDate, toDate),
         api.fetchCashFlow(companyId, fromDate, toDate),
         api.fetchAssetsLiabilities(companyId, fromDate, toDate),
         api.fetchTrends(companyId, fromDate, toDate),
         api.fetchRatios(companyId, fromDate, toDate),
+        api.fetchBalanceSheet(companyId, fromDate, toDate),
+        api.fetchProfitLossBreakdown(companyId, fromDate, toDate),
       ];
 
       // Build comparison promises if comparison is active
@@ -163,11 +165,11 @@ export function DashboardProvider({ children }) {
       setTrends(trendData);
       setRatios(ratioData);
 
-      if (isCompareActive && results.length >= 9) {
-        setCompareTrading(results[5]);
-        setCompareCashFlow(results[6]);
-        setCompareAssetsLiab(results[7]);
-        setCompareRatios(results[8]);
+      if (isCompareActive && results.length >= 11) {
+        setCompareTrading(results[7]);
+        setCompareCashFlow(results[8]);
+        setCompareAssetsLiab(results[9]);
+        setCompareRatios(results[10]);
       } else {
         setCompareTrading(null);
         setCompareCashFlow(null);
