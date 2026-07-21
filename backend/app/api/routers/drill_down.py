@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
-from sqlalchemy import text
+from sqlalchemy import text, func
 from typing import List, Dict, Any, Annotated
 import datetime
 from pydantic import BaseModel, Field
@@ -257,16 +257,16 @@ def get_group_breakdown(
             fy_start_year = to_date.year
         from_date = datetime.date(fy_start_year, 4, 1)
 
-    # 1. Find direct subgroups and direct ledgers
+    # 1. Find direct subgroups and direct ledgers (case-insensitive for Tally capitalization variations)
     subgroups = db.query(Group).filter(
         Group.company_id == company_id,
-        Group.parent_name == group_name,
+        func.lower(Group.parent_name) == func.lower(group_name),
         Group.is_deleted == False
     ).all()
 
     ledgers = db.query(Ledger).filter(
         Ledger.company_id == company_id,
-        Ledger.group_name == group_name,
+        func.lower(Ledger.group_name) == func.lower(group_name),
         Ledger.is_deleted == False
     ).all()
 
@@ -333,8 +333,8 @@ def get_group_breakdown(
     company = db.query(Company).filter(Company.company_id == company_id).first()
     is_integrated = company.is_integrated if company and company.is_integrated is not None else True
 
-    PL_GROUP_NAMES = {"Sales Accounts", "Purchase Accounts", "Direct Expenses", "Direct Incomes", "Indirect Expenses", "Indirect Incomes"}
-    is_pl_context = group_name in PL_GROUP_NAMES
+    PL_GROUP_NAMES = {"sales accounts", "purchase accounts", "direct expenses", "direct incomes", "indirect expenses", "indirect incomes"}
+    is_pl_context = group_name.lower() in PL_GROUP_NAMES
 
     # 4. Process subgroups
     results = []
