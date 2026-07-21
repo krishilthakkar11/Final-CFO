@@ -181,6 +181,31 @@ export function DashboardProvider({ children }) {
     } finally {
       setLoading(false);
       setIsCompareLoading(false);
+
+      // Option B: Silent background pre-fetch for Previous and Next Financial Years
+      if (selectedCompany) {
+        const compId = selectedCompany.company_id;
+        const fromD = fromDate;
+        setTimeout(() => {
+          const curStartYear = parseInt(fromD.split('-')[0], 10);
+          if (!isNaN(curStartYear)) {
+            const prevFrom = `${curStartYear - 1}-04-01`;
+            const prevTo = `${curStartYear}-03-31`;
+            const nextFrom = `${curStartYear + 1}-04-01`;
+            const nextTo = `${curStartYear + 2}-03-31`;
+
+            [{ from: prevFrom, to: prevTo }, { from: nextFrom, to: nextTo }].forEach((period) => {
+              api.fetchTradingDetails(compId, period.from, period.to).catch(() => {});
+              api.fetchCashFlow(compId, period.from, period.to).catch(() => {});
+              api.fetchAssetsLiabilities(compId, period.to, period.from).catch(() => {});
+              api.fetchTrends(compId, period.from, period.to).catch(() => {});
+              api.fetchRatios(compId, period.from, period.to).catch(() => {});
+              api.fetchBalanceSheet(compId, period.from, period.to).catch(() => {});
+              api.fetchProfitLossBreakdown(compId, period.from, period.to).catch(() => {});
+            });
+          }
+        }, 300);
+      }
     }
   }, [selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate]);
 
