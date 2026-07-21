@@ -267,9 +267,3 @@ export function updateUserCompanies(userId, companyIds) {
 export function fetchUserCompanies(userId) {
   return request(`/users/${userId}/companies`);
 }
-
-export function fetchAuditStatus(companyId, toDate, fromDate = null) {
-  const params = { company_id: companyId, to_date: toDate };
-  if (fromDate) params.from_date = fromDate;
-  return request('/drill-down/audit-status', params);
-}
