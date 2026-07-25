@@ -1,4 +1,6 @@
+import { useState, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 const navItems = [
   {
@@ -36,23 +38,188 @@ const navItems = [
 ];
 
 export default function Sidebar() {
+  const { user, isAdmin, logout } = useAuth();
+  const fileInputRef = useRef(null);
+  
+  const [avatar, setAvatar] = useState(() => {
+    return localStorage.getItem('user_avatar') || null;
+  });
+  const [showMenu, setShowMenu] = useState(false);
+  const [isViewing, setIsViewing] = useState(false);
+
+  const handleAvatarClick = () => {
+    setShowMenu((prev) => !prev);
+  };
+
+  const handleUploadClick = () => {
+    setShowMenu(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleViewClick = () => {
+    setShowMenu(false);
+    setIsViewing(true);
+  };
+
+  const handleRemovePhoto = () => {
+    setShowMenu(false);
+    setAvatar(null);
+    localStorage.removeItem('user_avatar');
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Please select an image smaller than 5MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64Data = event.target.result;
+        setAvatar(base64Data);
+        localStorage.setItem('user_avatar', base64Data);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
   return (
-    <aside className="w-[72px] bg-white border-r border-[#e3e8ee] flex flex-col items-center py-4 fixed top-0 left-0 bottom-0 z-[100] shadow-[1px_0_4px_rgba(0,0,0,0.02)]">
-      <div className="w-9 h-9 bg-primary rounded-md flex items-center justify-center text-white font-semibold text-base mb-8 shadow-[0_2px_4px_rgba(0,0,0,0.05)] select-none">
-        CL
+    <aside className="w-[72px] bg-[#0d253d] text-white border-r border-[#08192a] flex flex-col items-center py-4 fixed top-0 left-0 bottom-0 z-[100] shadow-[2px_0_10px_rgba(0,0,0,0.15)]">
+      {/* Hidden File Input for Profile Picture Upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept="image/*"
+        className="hidden"
+      />
+
+      {/* Avatar Container with Menu & View Support */}
+      <div className="relative mb-1 flex flex-col items-center">
+        {/* Bigger Circular Profile Avatar */}
+        <div
+          onClick={handleAvatarClick}
+          title="Click for profile photo options"
+          className="relative w-12 h-12 rounded-full cursor-pointer group flex items-center justify-center select-none shadow-md border-2 border-white/40 hover:border-white transition-all duration-200"
+        >
+          {avatar ? (
+            <img
+              src={avatar}
+              alt="Profile Avatar"
+              className="w-full h-full rounded-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full rounded-full bg-white/20 backdrop-blur-xs flex items-center justify-center text-white font-bold text-sm tracking-wider">
+              {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
+            </div>
+          )}
+          {/* Camera Hover Overlay */}
+          <div className="absolute inset-0 rounded-full bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity duration-150">
+            <svg className="w-4.5 h-4.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </div>
+        </div>
+
+        {/* User Name & Role Badge Below Avatar */}
+        <div className="flex flex-col items-center text-center mt-1.5 mb-4 w-full px-0.5 select-none">
+          <span className="text-[10px] font-bold text-white truncate w-full max-w-[64px]" title={user?.username}>
+            {user?.username || 'User'}
+          </span>
+          <span className="text-[8px] font-extrabold uppercase tracking-wider text-sky-200 bg-white/10 border border-white/20 px-1 py-0.2 rounded mt-0.5 leading-none">
+            {user?.role || 'User'}
+          </span>
+        </div>
+
+        {/* Floating Options Dropdown Menu */}
+        {showMenu && (
+          <>
+            <div className="fixed inset-0 z-[110]" onClick={() => setShowMenu(false)} />
+            <div className="absolute top-14 left-14 z-[120] bg-white border border-slate-200 rounded-lg shadow-xl py-1 w-36 text-xs text-slate-700 font-medium animate-fadeIn">
+              <button
+                onClick={handleViewClick}
+                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                View Photo
+              </button>
+              <button
+                onClick={handleUploadClick}
+                className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
+              >
+                <svg className="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                Change Photo
+              </button>
+              {avatar && (
+                <button
+                  onClick={handleRemovePhoto}
+                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer border-t border-slate-100 mt-1"
+                >
+                  <svg className="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <polyline points="3 6 5 6 21 6" />
+                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  </svg>
+                  Remove Photo
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
 
-      <nav className="flex flex-col items-center gap-2 w-full">
+      {/* Enlarged Photo View Lightbox Modal */}
+      {isViewing && (
+        <div
+          className="fixed inset-0 z-[200] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setIsViewing(false)}
+        >
+          <div className="relative bg-white p-3 rounded-2xl shadow-2xl flex flex-col items-center animate-scaleIn max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setIsViewing(false)}
+              className="absolute -top-3 -right-3 bg-slate-800 text-white w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shadow-md hover:bg-slate-900 cursor-pointer"
+            >
+              ✕
+            </button>
+            <div className="w-64 h-64 rounded-full overflow-hidden border-4 border-[#0d253d] shadow-lg relative flex items-center justify-center bg-slate-100">
+              {avatar ? (
+                <img
+                  src={avatar}
+                  alt="Enlarged Profile Avatar"
+                  className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                />
+              ) : (
+                <div className="w-full h-full bg-[#0d253d] flex items-center justify-center text-white font-bold text-4xl">
+                  {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
+                </div>
+              )}
+            </div>
+            <span className="mt-3 text-sm font-bold text-slate-800">{user?.username}</span>
+            <span className="text-xs text-[#0d253d] font-semibold uppercase">{user?.role}</span>
+          </div>
+        </div>
+      )}
+
+      <nav className="flex flex-col items-center gap-2.5 w-full">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             end={item.path === '/'}
             className={({ isActive }) =>
-              `w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-md text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
+              `w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
                 isActive
-                  ? 'text-white bg-primary shadow-[0_4px_10px_rgba(13,148,136,0.25)]'
-                  : 'text-slate-500 bg-transparent hover:text-slate-800 hover:bg-slate-100'
+                  ? 'text-[#0d253d] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-105 font-extrabold'
+                  : 'text-slate-300 bg-transparent hover:text-white hover:bg-white/10'
               }`
             }
           >
@@ -60,19 +227,40 @@ export default function Sidebar() {
             <span>{item.label}</span>
           </NavLink>
         ))}
+
+        {isAdmin && (
+          <NavLink
+            to="/admin"
+            className={({ isActive }) =>
+              `w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
+                isActive
+                  ? 'text-[#0d253d] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-105 font-extrabold'
+                  : 'text-slate-300 bg-transparent hover:text-white hover:bg-white/10'
+              }`
+            }
+          >
+            <span className="w-5 h-5">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            </span>
+            <span>Admin</span>
+          </NavLink>
+        )}
       </nav>
 
       <div className="mt-auto flex flex-col items-center">
         <button
-          className="w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-md text-slate-500 text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none bg-transparent hover:text-slate-800 hover:bg-slate-100"
-          title="Sync with Tally"
+          onClick={logout}
+          className="w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-slate-300 hover:text-rose-300 hover:bg-white/10 text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none bg-transparent"
+          title="Sign Out"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <polyline points="23 4 23 10 17 10" />
-            <polyline points="1 20 1 14 7 14" />
-            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-          <span>Sync</span>
+          <span>Logout</span>
         </button>
       </div>
     </aside>

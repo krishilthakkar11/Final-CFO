@@ -124,7 +124,7 @@ export default function AdminPanel() {
   return (
     <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans select-none relative overflow-hidden">
       {/* Background glow elements */}
-      <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-[#0d9488]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
       {/* Header bar */}
@@ -145,7 +145,7 @@ export default function AdminPanel() {
         </div>
         <div className="text-sm font-medium text-slate-600 bg-slate-50 px-4 py-2 border border-slate-200 rounded-xl flex items-center gap-2">
           <span>Logged in as:</span>
-          <span className="text-[#0d9488] font-bold">{currentUser?.username}</span>
+          <span className="text-[#0d253d] font-bold">{currentUser?.username}</span>
           {currentUser?.is_super_admin && (
             <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">
               Main Admin
@@ -191,14 +191,14 @@ export default function AdminPanel() {
                       key={u.user_id}
                       onClick={() => u.role !== 'admin' && u.is_active && setSelectedUser(u)}
                       className={`border-b border-slate-100 hover:bg-slate-50/50 transition-all cursor-pointer text-sm ${
-                        selectedUser?.user_id === u.user_id ? 'bg-slate-50 border-l-2 border-l-teal-500' : ''
+                        selectedUser?.user_id === u.user_id ? 'bg-slate-50 border-l-2 border-l-[#0d253d]' : ''
                       }`}
                     >
                       <td className="py-3.5 px-4 font-semibold">{u.username}</td>
                       <td className="py-3.5 px-4 text-slate-600">{u.email}</td>
                       <td className="py-3.5 px-4">
                         <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-[0.3px] ${
-                          u.role === 'admin' ? 'bg-teal-500/10 text-teal-600 border border-teal-500/20' : 'bg-blue-500/10 text-blue-600 border border-blue-500/20'
+                          u.role === 'admin' ? 'bg-[#0d253d]/10 text-[#0d253d] border border-[#0d253d]/20' : 'bg-blue-500/10 text-blue-600 border border-blue-500/20'
                         }`}>
                           {u.role}
                         </span>
@@ -237,7 +237,7 @@ export default function AdminPanel() {
                   onChange={(e) => setUsername(e.target.value)}
                   disabled={loading}
                   placeholder="test_viewer"
-                  className="bg-white border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                  className="bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-1 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
                 />
               </div>
 
@@ -249,7 +249,7 @@ export default function AdminPanel() {
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={loading}
                   placeholder="viewer@client.com"
-                  className="bg-white border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                  className="bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-1 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
                 />
               </div>
 
@@ -261,7 +261,7 @@ export default function AdminPanel() {
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={loading}
                   placeholder="Password password"
-                  className="bg-white border border-slate-200 focus:border-teal-500 focus:ring-1 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                  className="bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-1 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
                 />
               </div>
 
@@ -271,7 +271,7 @@ export default function AdminPanel() {
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
                   disabled={loading}
-                  className="bg-white border border-slate-200 focus:border-teal-500 outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                  className="bg-white border border-slate-200 focus:border-[#0d253d] outline-none rounded-xl px-4 py-2.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
                 >
                   <option value="viewer">Viewer (Viewer-only, limited companies)</option>
                   <option value="admin">Administrator (CA/Owner, full permissions)</option>
@@ -282,7 +282,7 @@ export default function AdminPanel() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="px-6 py-2.5 bg-teal-500 hover:bg-teal-600 active:bg-teal-700 text-white font-semibold text-sm rounded-xl transition-all shadow-md shadow-teal-500/10 cursor-pointer"
+                  className="px-6 py-2.5 bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] text-white font-semibold text-sm rounded-xl transition-all shadow-md shadow-slate-900/10 cursor-pointer"
                 >
                   Create Account
                 </button>
@@ -312,7 +312,7 @@ export default function AdminPanel() {
                         type="checkbox"
                         checked={userCompanies.includes(c.company_id)}
                         onChange={() => handleCheckboxChange(c.company_id)}
-                        className="w-4 h-4 rounded text-teal-600 focus:ring-teal-500 bg-white border-slate-300 focus:ring-offset-0 focus:ring-0 transition-all cursor-pointer"
+                        className="w-4 h-4 rounded text-[#0d253d] focus:ring-[#0d253d] bg-white border-slate-300 focus:ring-offset-0 focus:ring-0 transition-all cursor-pointer accent-[#0d253d]"
                       />
                       <span className="text-sm font-semibold text-slate-700">{c.name}</span>
                     </label>
@@ -322,7 +322,7 @@ export default function AdminPanel() {
                 <button
                   onClick={handleSavePermissions}
                   disabled={loading}
-                  className="w-full mt-6 py-3 bg-[#0d9488] hover:bg-[#0f766e] active:bg-[#115e59] text-white font-semibold text-sm rounded-xl transition-all shadow-md shadow-teal-500/10 cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full mt-6 py-3 bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] text-white font-semibold text-sm rounded-xl transition-all shadow-md shadow-slate-900/10 cursor-pointer flex items-center justify-center gap-2"
                 >
                   {loading ? 'Saving...' : 'Save Permissions'}
                 </button>

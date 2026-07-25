@@ -8,11 +8,11 @@ export default {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#0d9488', // Teal-600 matching name color
-          deep: '#0f766e',    // Teal-700
-          press: '#115e59',   // Teal-800
-          soft: '#0d9488',
-          subdued: '#ccfbf1', // Teal-100
+          DEFAULT: '#0d253d', // Royal Blue
+          deep: '#08192a',    // Darker Royal Blue
+          press: '#05111c',   
+          soft: '#0d253d',
+          subdued: '#e0f2fe',
         },
         brand: {
           dark: '#0f172a', // Slate-900

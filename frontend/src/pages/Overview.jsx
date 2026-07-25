@@ -17,6 +17,7 @@ export default function Overview() {
     trends,
     ratios,
     loading,
+    isRefreshing,
     error,
     isCompareActive,
     compareTrading,
@@ -161,7 +162,17 @@ export default function Overview() {
 
   return (
     <>
-      <div className="flex flex-col gap-6">
+      {/* Centered Floating Glass Loading Badge */}
+      {isRefreshing && (
+        <div className="fixed inset-0 pointer-events-none z-[100] flex items-center justify-center">
+          <div className="bg-[#0d253d]/90 text-white px-5 py-2.5 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-3 border border-slate-700/50 animate-pulse">
+            <span className="w-2.5 h-2.5 rounded-full bg-sky-400 animate-ping" />
+            <span className="text-xs font-semibold tracking-wide">Updating Period Data...</span>
+          </div>
+        </div>
+      )}
+
+      <div className={`flex flex-col gap-6 transition-all duration-300 ${isRefreshing ? 'opacity-40 blur-[0.5px] pointer-events-none' : 'opacity-100'}`}>
         {/* ============ ROW 1: Trend Charts ============ */}
         <div className={row12GridClass}>
           {/* Sales Trend */}

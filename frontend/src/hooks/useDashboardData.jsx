@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, createContext, useContext } from 'react';
+import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
 import * as api from '../services/api';
 
 const DashboardContext = createContext(null);
@@ -56,10 +56,17 @@ export function shortMonth(yyyymm) {
 export function DashboardProvider({ children }) {
   // Company state
   const [companies, setCompanies] = useState([]);
+  const [isCompaniesLoading, setIsCompaniesLoading] = useState(true);
   const [selectedCompany, setSelectedCompanyState] = useState(null);
 
   const setSelectedCompany = (company) => {
     setSelectedCompanyState(company);
+    setLoading(true);
+    setTrading(null);
+    setCashFlow(null);
+    setAssetsLiab(null);
+    setTrends([]);
+    setRatios(null);
     if (company) {
       localStorage.setItem('selectedCompanyId', company.company_id);
     } else {
@@ -68,15 +75,15 @@ export function DashboardProvider({ children }) {
   };
 
   // Period state
-  const [fromDate, setFromDate] = useState('2024-04-01');
-  const [toDate, setToDate] = useState('2025-03-31');
-  const [activePreset, setActivePreset] = useState('FY 24-25');
+  const [fromDate, setFromDate] = useState('2025-04-01');
+  const [toDate, setToDate] = useState('2026-03-31');
+  const [activePreset, setActivePreset] = useState('FY 25-26');
 
   // Comparison period state
   const [isCompareActive, setIsCompareActive] = useState(false);
-  const [compareFromDate, setCompareFromDate] = useState('2023-04-01');
-  const [compareToDate, setCompareToDate] = useState('2024-03-31');
-  const [compareActivePreset, setCompareActivePreset] = useState('FY 23-24');
+  const [compareFromDate, setCompareFromDate] = useState('2024-04-01');
+  const [compareToDate, setCompareToDate] = useState('2025-03-31');
+  const [compareActivePreset, setCompareActivePreset] = useState('FY 24-25');
 
   // Data state
   const [trading, setTrading] = useState(null);
@@ -85,6 +92,7 @@ export function DashboardProvider({ children }) {
   const [trends, setTrends] = useState([]);
   const [ratios, setRatios] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState(null);
 
   // Comparison data state
@@ -96,9 +104,11 @@ export function DashboardProvider({ children }) {
 
   // Load companies on mount
   useEffect(() => {
+    setIsCompaniesLoading(true);
     api.fetchCompanies()
       .then((data) => {
         setCompanies(data);
+        setIsCompaniesLoading(false);
         const savedCompanyId = localStorage.getItem('selectedCompanyId');
         if (savedCompanyId) {
           const found = data.find((c) => c.company_id === savedCompanyId);
@@ -112,95 +122,111 @@ export function DashboardProvider({ children }) {
       })
       .catch((err) => {
         setError(err.message);
+        setIsCompaniesLoading(false);
         setLoading(false);
       });
   }, []);
+
+  const currentCompanyIdRef = useRef(null);
 
   // Fetch all dashboard data when company or period changes
   const fetchAll = useCallback(async () => {
     if (!selectedCompany) {
       setLoading(false);
+      setIsRefreshing(false);
       return;
     }
-    setLoading(true);
+
+    const isCompanySwitch = currentCompanyIdRef.current !== selectedCompany.company_id;
+    currentCompanyIdRef.current = selectedCompany.company_id;
+
+    // Show full workspace loading screen on company switch or initial load
+    if (isCompanySwitch || !trading) {
+      setLoading(true);
+    } else {
+      setIsRefreshing(true);
+    }
     setIsCompareLoading(isCompareActive);
     setError(null);
 
     try {
       const companyId = selectedCompany.company_id;
 
-      // Build primary promises to warm all dashboard cards, modals, and statements
-      const primaryPromises = [
+      // STAGE 1: Fast Core Dashboard Cards (~400ms execution)
+      const corePromises = [
         api.fetchTradingDetails(companyId, fromDate, toDate),
         api.fetchCashFlow(companyId, fromDate, toDate),
         api.fetchAssetsLiabilities(companyId, fromDate, toDate),
         api.fetchTrends(companyId, fromDate, toDate),
         api.fetchRatios(companyId, fromDate, toDate),
-        api.fetchBalanceSheet(companyId, fromDate, toDate),
-        api.fetchProfitLossBreakdown(companyId, fromDate, toDate),
-        // Pre-warm top dashboard card drilldowns so clicking them opens instantly (0ms)
-        api.fetchGroupBreakdown(companyId, 'Current Assets', fromDate, toDate),
-        api.fetchGroupBreakdown(companyId, 'Current Liabilities', fromDate, toDate),
-        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', fromDate, toDate),
-        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', fromDate, toDate),
-        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', fromDate, toDate),
-        api.fetchGroupBreakdown(companyId, 'Bank Accounts', fromDate, toDate),
-        api.fetchCashFlowBreakdown(companyId, null, fromDate, toDate),
-        api.fetchReceivablesPaymentPerformance(companyId, fromDate, toDate),
       ];
 
-      const pCount = primaryPromises.length;
-
-      // Build comparison promises if comparison is active
-      const comparisonPromises = isCompareActive ? [
+      const compCorePromises = isCompareActive ? [
         api.fetchTradingDetails(companyId, compareFromDate, compareToDate),
         api.fetchCashFlow(companyId, compareFromDate, compareToDate),
         api.fetchAssetsLiabilities(companyId, compareFromDate, compareToDate),
         api.fetchRatios(companyId, compareFromDate, compareToDate),
-        api.fetchBalanceSheet(companyId, compareFromDate, compareToDate),
-        api.fetchProfitLossBreakdown(companyId, compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Current Assets', compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Current Liabilities', compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', compareFromDate, compareToDate),
-        api.fetchGroupBreakdown(companyId, 'Bank Accounts', compareFromDate, compareToDate),
-        api.fetchCashFlowBreakdown(companyId, null, compareFromDate, compareToDate),
-        api.fetchReceivablesPaymentPerformance(companyId, compareFromDate, compareToDate),
       ] : [];
 
-      const results = await Promise.all([
-        ...primaryPromises,
-        ...comparisonPromises
+      const coreResults = await Promise.all([
+        ...corePromises,
+        ...compCorePromises
       ]);
 
-      const tradingData = results[0];
-      const cashData = results[1];
-      const alData = results[2];
-      const trendData = results[3];
-      const ratioData = results[4];
+      setTrading(coreResults[0]);
+      setCashFlow(coreResults[1]);
+      setAssetsLiab(coreResults[2]);
+      setTrends(coreResults[3]);
+      setRatios(coreResults[4]);
 
-      setTrading(tradingData);
-      setCashFlow(cashData);
-      setAssetsLiab(alData);
-      setTrends(trendData);
-      setRatios(ratioData);
-
-      if (isCompareActive && results.length >= pCount + 4) {
-        setCompareTrading(results[pCount]);
-        setCompareCashFlow(results[pCount + 1]);
-        setCompareAssetsLiab(results[pCount + 2]);
-        setCompareRatios(results[pCount + 3]);
+      if (isCompareActive && coreResults.length >= 9) {
+        setCompareTrading(coreResults[5]);
+        setCompareCashFlow(coreResults[6]);
+        setCompareAssetsLiab(coreResults[7]);
+        setCompareRatios(coreResults[8]);
       } else {
         setCompareTrading(null);
         setCompareCashFlow(null);
         setCompareAssetsLiab(null);
         setCompareRatios(null);
       }
+
+      // Turn off loading indicators immediately so main dashboard cards update in ~400ms!
+      setLoading(false);
+      setIsRefreshing(false);
+      setIsCompareLoading(false);
+
+      // STAGE 2: Background pre-warming for modals & drilldowns (fires silently without blocking dashboard)
+      setTimeout(() => {
+        api.fetchBalanceSheet(companyId, fromDate, toDate);
+        api.fetchProfitLossBreakdown(companyId, fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Current Assets', fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Current Liabilities', fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', fromDate, toDate);
+        api.fetchGroupBreakdown(companyId, 'Bank Accounts', fromDate, toDate);
+        api.fetchCashFlowBreakdown(companyId, null, fromDate, toDate);
+        api.fetchReceivablesPaymentPerformance(companyId, fromDate, toDate);
+
+        if (isCompareActive) {
+          api.fetchBalanceSheet(companyId, compareFromDate, compareToDate);
+          api.fetchProfitLossBreakdown(companyId, compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Current Assets', compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Current Liabilities', compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Sundry Debtors', compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Sundry Creditors', compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', compareFromDate, compareToDate);
+          api.fetchGroupBreakdown(companyId, 'Bank Accounts', compareFromDate, compareToDate);
+          api.fetchCashFlowBreakdown(companyId, null, compareFromDate, compareToDate);
+          api.fetchReceivablesPaymentPerformance(companyId, compareFromDate, compareToDate);
+        }
+      }, 100);
+
     } catch (err) {
       setError(err.message);
-    } finally {
       setLoading(false);
+      setIsRefreshing(false);
       setIsCompareLoading(false);
     }
   }, [selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate]);
@@ -208,6 +234,7 @@ export function DashboardProvider({ children }) {
   useEffect(() => {
     if (!selectedCompany) {
       setLoading(false);
+      setIsRefreshing(false);
     } else {
       fetchAll();
     }
@@ -322,6 +349,8 @@ export function DashboardProvider({ children }) {
     compareRatios,
     
     loading,
+    isCompaniesLoading,
+    isRefreshing,
     isCompareLoading,
     error,
     refresh: fetchAll,

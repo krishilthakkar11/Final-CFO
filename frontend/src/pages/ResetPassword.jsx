@@ -44,13 +44,13 @@ export default function ResetPassword() {
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans select-none relative overflow-hidden items-center justify-center p-6">
       {/* Decorative Background Glows */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d9488]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
       <div className="w-full max-w-[450px] bg-white border border-slate-200/60 rounded-2xl shadow-xl shadow-slate-200/40 p-8 md:p-10 z-10 relative">
         {/* Brand Logo Header */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 bg-gradient-to-tr from-[#0d9488] to-[#0f766e] rounded-2xl flex items-center justify-center shadow-lg shadow-teal-500/10 mb-4">
+          <div className="w-12 h-12 bg-[#0d253d] rounded-2xl flex items-center justify-center shadow-lg shadow-slate-900/10 mb-4">
             <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
@@ -71,14 +71,14 @@ export default function ResetPassword() {
             </div>
             <Link
               to="/login"
-              className="text-xs font-semibold text-[#0d9488] hover:text-[#0f766e] transition-colors border border-slate-200 hover:border-[#0d9488]/20 rounded-xl px-5 py-2.5 bg-white shadow-sm hover:shadow-md block w-full text-center"
+              className="text-xs font-semibold text-[#0d253d] hover:text-[#08192a] transition-colors border border-slate-200 rounded-xl px-5 py-2.5 bg-white shadow-sm hover:shadow-md block w-full text-center"
             >
               Back to Sign In
             </Link>
           </div>
         ) : submitted ? (
           <div className="text-center py-4">
-            <div className="w-12 h-12 bg-teal-50 border border-teal-100 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
+            <div className="w-12 h-12 bg-sky-50 border border-sky-100 text-[#0d253d] rounded-full flex items-center justify-center mx-auto mb-4 animate-bounce">
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
@@ -90,7 +90,7 @@ export default function ResetPassword() {
             <div className="mt-8">
               <Link
                 to="/login"
-                className="text-xs font-semibold text-white bg-[#0d9488] hover:bg-[#0f766e] active:bg-[#115e59] transition-all rounded-xl px-5 py-3 block w-full text-center shadow-md shadow-teal-500/10"
+                className="text-xs font-semibold text-white bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] transition-all rounded-xl px-5 py-3 block w-full text-center shadow-md shadow-slate-900/10"
               >
                 Sign In Now
               </Link>
@@ -118,7 +118,7 @@ export default function ResetPassword() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Must be at least 8 characters"
-                className="w-full bg-white border border-slate-200 focus:border-[#0d9488] focus:ring-4 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
               />
             </div>
 
@@ -133,7 +133,7 @@ export default function ResetPassword() {
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 placeholder="Re-enter your new password"
-                className="w-full bg-white border border-slate-200 focus:border-[#0d9488] focus:ring-4 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
               />
             </div>
 
@@ -143,7 +143,7 @@ export default function ResetPassword() {
               className={`w-full py-4 rounded-xl text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 loading || !password || !confirmPassword
                   ? 'bg-slate-300 cursor-not-allowed opacity-75'
-                  : 'bg-[#0d9488] hover:bg-[#0f766e] active:bg-[#115e59] shadow-lg shadow-teal-500/10 hover:translate-y-[-1px]'
+                  : 'bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] shadow-lg shadow-slate-900/10 hover:translate-y-[-1px]'
               }`}
             >
               {loading ? 'Updating Password...' : 'Save and Reset Password'}

@@ -5,13 +5,59 @@ import { useDashboard } from '../hooks/useDashboardData';
 
 export default function SelectCompany() {
   const { user, logout } = useAuth();
-  const { companies, setSelectedCompany } = useDashboard();
+  const { companies, setSelectedCompany, isCompaniesLoading } = useDashboard();
   const navigate = useNavigate();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState(null);
   const dropdownRef = useRef(null);
+
+  const [avatar, setAvatar] = useState(() => {
+    return localStorage.getItem('user_avatar') || null;
+  });
+  const [showMenu, setShowMenu] = useState(false);
+  const [isViewing, setIsViewing] = useState(false);
+  const fileInputRef = useRef(null);
+
+  const handleAvatarClick = () => {
+    setShowMenu((prev) => !prev);
+  };
+
+  const handleUploadClick = () => {
+    setShowMenu(false);
+    if (fileInputRef.current) {
+      fileInputRef.current.click();
+    }
+  };
+
+  const handleViewClick = () => {
+    setShowMenu(false);
+    setIsViewing(true);
+  };
+
+  const handleRemovePhoto = () => {
+    setShowMenu(false);
+    setAvatar(null);
+    localStorage.removeItem('user_avatar');
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Please select an image smaller than 5MB.');
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64Data = event.target.result;
+        setAvatar(base64Data);
+        localStorage.setItem('user_avatar', base64Data);
+      };
+      reader.readAsDataURL(file);
+    }
+  };
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -49,14 +95,55 @@ export default function SelectCompany() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans select-none relative overflow-hidden">
+      {/* Hidden File Input for Profile Picture Upload */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept="image/*"
+        className="hidden"
+      />
+
+      {/* Enlarged Photo Lightbox Modal */}
+      {isViewing && (
+        <div
+          className="fixed inset-0 z-[200] bg-slate-900/80 backdrop-blur-md flex items-center justify-center p-4"
+          onClick={() => setIsViewing(false)}
+        >
+          <div className="relative bg-white p-4 rounded-2xl shadow-2xl flex flex-col items-center animate-scaleIn max-w-sm" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setIsViewing(false)}
+              className="absolute -top-3 -right-3 bg-slate-800 text-white w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shadow-md hover:bg-slate-900 cursor-pointer"
+            >
+              ✕
+            </button>
+            <div className="w-64 h-64 rounded-full overflow-hidden border-4 border-[#0d253d] shadow-lg relative flex items-center justify-center bg-slate-100">
+              {avatar ? (
+                <img
+                  src={avatar}
+                  alt="Enlarged Profile Avatar"
+                  className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
+                />
+              ) : (
+                <div className="w-full h-full bg-[#0d253d] flex items-center justify-center text-white font-bold text-4xl">
+                  {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
+                </div>
+              )}
+            </div>
+            <span className="mt-3 text-base font-bold text-slate-800">{user?.username}</span>
+            <span className="text-xs text-[#0d253d] font-semibold uppercase tracking-wider mt-0.5">{user?.role || 'User'}</span>
+          </div>
+        </div>
+      )}
+
       {/* Background radial gradient glow elements matching CFO Lens light theme */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d9488]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
       {/* Header bar (Logout option) */}
       <div className="flex items-center justify-between px-8 py-5 border-b border-slate-200/60 bg-white shadow-sm z-10">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-gradient-to-tr from-[#0d9488] to-[#0f766e] rounded-lg flex items-center justify-center shadow-md shadow-teal-500/10">
+          <div className="w-9 h-9 bg-[#0d253d] rounded-lg flex items-center justify-center shadow-md shadow-slate-900/10">
             <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
               <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
             </svg>
@@ -73,16 +160,96 @@ export default function SelectCompany() {
 
       {/* Main Workspace Selection Area */}
       <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-12 z-10 w-full max-w-[700px] mx-auto">
-        <div className="text-center max-w-[600px] mb-10">
+        <div className="flex flex-col items-center text-center max-w-[600px] mb-10">
+          
+          {/* Big Profile Avatar Component */}
+          <div className="relative mb-4 flex flex-col items-center">
+            <div
+              onClick={handleAvatarClick}
+              title="Click for profile photo options"
+              className="relative w-36 h-36 md:w-44 md:h-44 rounded-full border-4 border-white shadow-2xl bg-[#0d253d] cursor-pointer group flex items-center justify-center select-none transition-all duration-200 hover:scale-105"
+            >
+              {avatar ? (
+                <img
+                  src={avatar}
+                  alt="User Profile Avatar"
+                  className="w-full h-full rounded-full object-cover"
+                />
+              ) : (
+                <div className="w-full h-full rounded-full bg-[#0d253d] flex items-center justify-center text-white font-extrabold text-4xl md:text-5xl tracking-wider">
+                  {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
+                </div>
+              )}
+
+              {/* Hover Camera Icon Overlay */}
+              <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity duration-150 text-white gap-1">
+                <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span className="text-xs font-bold uppercase tracking-wider">Edit</span>
+              </div>
+            </div>
+
+            {/* Profile Dropdown Options Menu */}
+            {showMenu && (
+              <>
+                <div className="fixed inset-0 z-[110]" onClick={() => setShowMenu(false)} />
+                <div className="absolute top-44 z-[120] bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 text-xs text-slate-700 font-semibold animate-fadeIn">
+                  <button
+                    onClick={handleViewClick}
+                    className="w-full text-left px-3.5 py-2 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    View Photo
+                  </button>
+                  <button
+                    onClick={handleUploadClick}
+                    className="w-full text-left px-3.5 py-2 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
+                  >
+                    <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                      <circle cx="12" cy="13" r="4" />
+                    </svg>
+                    Change Photo
+                  </button>
+                  {avatar && (
+                    <button
+                      onClick={handleRemovePhoto}
+                      className="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 cursor-pointer border-t border-slate-100 mt-1"
+                    >
+                      <svg className="w-4 h-4 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                      </svg>
+                      Remove Photo
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+
           <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-2">
-            Welcome, <span className="text-teal-600">@{user?.username}</span>
+            Welcome, <span className="text-[#0d253d]">{user?.username}</span>
           </h1>
           <p className="text-slate-500 text-sm md:text-base">
             Search and select a company workspace to load your executive dashboard.
           </p>
         </div>
 
-        {companies.length > 0 ? (
+        {isCompaniesLoading ? (
+          <div className="w-full max-w-[550px] flex flex-col items-center justify-center p-8 gap-3 bg-white border border-slate-200/80 rounded-2xl shadow-sm animate-pulse">
+            <svg className="animate-spin h-7 w-7 text-[#0d253d]" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <span className="text-slate-500 text-xs font-semibold tracking-wide">Loading available workspaces...</span>
+          </div>
+        ) : companies.length > 0 ? (
           <div className="w-full flex flex-col items-center gap-4">
             
             {/* Search Dropdown / Combobox */}
@@ -105,7 +272,7 @@ export default function SelectCompany() {
                   }}
                   onFocus={() => setIsOpen(true)}
                   placeholder="Type to search e.g. AUM INFRA"
-                  className="w-full bg-white border border-slate-200 focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 outline-none rounded-xl pl-11 pr-10 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans shadow-sm"
+                  className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl pl-11 pr-10 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans shadow-sm"
                 />
                 
                 {/* Left Search Icon */}
@@ -136,18 +303,18 @@ export default function SelectCompany() {
                         onClick={() => handleSelect(c)}
                         className={`px-4 py-3.5 text-sm border-b border-slate-50 last:border-b-0 cursor-pointer transition-colors flex items-center justify-between ${
                           selected?.company_id === c.company_id
-                            ? 'bg-teal-50 text-teal-700 font-semibold'
+                            ? 'bg-sky-50 text-[#0d253d] font-semibold'
                             : 'text-slate-700 hover:bg-slate-50'
                         }`}
                       >
                         <div className="flex items-center gap-3">
-                          <svg className={`w-4 h-4 ${selected?.company_id === c.company_id ? 'text-teal-600' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                          <svg className={`w-4 h-4 ${selected?.company_id === c.company_id ? 'text-[#0d253d]' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2-2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                           </svg>
                           <span>{c.name}</span>
                         </div>
                         {selected?.company_id === c.company_id && (
-                          <svg className="w-4 h-4 text-teal-600 animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+                          <svg className="w-4 h-4 text-[#0d253d] animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
                             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                           </svg>
                         )}
@@ -168,7 +335,7 @@ export default function SelectCompany() {
               disabled={!selected}
               className={`w-full max-w-[550px] py-4 rounded-xl text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-3 ${
                 selected
-                  ? 'bg-[#0d9488] hover:bg-[#0f766e] active:bg-[#115e59] shadow-lg shadow-teal-500/10 hover:translate-y-[-1px]'
+                  ? 'bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] shadow-lg shadow-slate-900/10 hover:translate-y-[-1px]'
                   : 'bg-slate-300 cursor-not-allowed opacity-75'
               }`}
             >

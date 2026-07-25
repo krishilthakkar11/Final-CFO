@@ -37,13 +37,13 @@ export default function Login() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 relative overflow-hidden font-sans select-none">
       {/* Background radial gradient glow elements matching CFO Lens light theme */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d9488]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
       {/* Main Glassmorphism Form container */}
       <div className="relative w-full max-w-[420px] mx-4 p-8 rounded-2xl bg-white border border-slate-200/80 shadow-xl shadow-slate-200/50 flex flex-col items-center">
-        {/* Logo/Icon */}
-        <div className="w-14 h-14 bg-gradient-to-tr from-[#0d9488] to-[#0f766e] rounded-xl flex items-center justify-center shadow-lg shadow-teal-500/10 mb-6">
+        {/* Logo/Icon in Royal Blue */}
+        <div className="w-14 h-14 bg-[#0d253d] rounded-xl flex items-center justify-center shadow-lg shadow-slate-900/10 mb-6">
           <svg className="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
             <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
           </svg>
@@ -73,7 +73,7 @@ export default function Login() {
               onChange={(e) => setUsername(e.target.value)}
               disabled={loading}
               placeholder="e.g. admin"
-              className="w-full bg-white border border-slate-200 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+              className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-2 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
             />
           </div>
 
@@ -82,7 +82,7 @@ export default function Login() {
               <label className="text-xs font-semibold text-slate-500 tracking-[0.3px] uppercase">
                 Password
               </label>
-              <Link to="/forgot-password" className="text-xs font-semibold text-[#0d9488] hover:text-[#0f766e] transition-colors">
+              <Link to="/forgot-password" className="text-xs font-semibold text-[#0d253d] hover:text-[#08192a] transition-colors">
                 Forgot Password?
               </Link>
             </div>
@@ -92,14 +92,14 @@ export default function Login() {
               onChange={(e) => setPassword(e.target.value)}
               disabled={loading}
               placeholder="••••••••"
-              className="w-full bg-white border border-slate-200 focus:border-teal-500 focus:ring-2 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+              className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-2 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-3 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
             />
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 active:from-teal-700 active:to-teal-800 disabled:opacity-50 text-white font-semibold text-sm rounded-xl py-3.5 transition-all shadow-md shadow-teal-600/10 flex items-center justify-center gap-2 cursor-pointer mt-2"
+            className="w-full bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] disabled:opacity-50 text-white font-semibold text-sm rounded-xl py-3.5 transition-all shadow-md shadow-slate-900/10 flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
             {loading ? (
               <>

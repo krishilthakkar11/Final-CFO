@@ -25,7 +25,8 @@ from app.models.stock_entry import StockEntry
 
 # How far back to go when syncing a brand new company for the first time.
 # Change this if you have companies with data older than 2010.
-BATCH_SYNC_START_YEAR = 2020
+BATCH_SYNC_START_YEAR = 2012
+
 
 # Batch size in months for fetching vouchers.
 # Options: 1 (monthly), 3 (quarterly), 6 (half-yearly), 12 (yearly).
@@ -36,16 +37,61 @@ BATCH_SIZE_MONTHS = 12
 # Set to False to sync all ledgers in a single request.
 ENABLE_LEDGER_BATCHING = True
 
+# Database Sync Target Toggles
+SYNC_TO_CLOUD = True   # Set to False if you don't want to update Cloud Supabase
+SYNC_TO_LOCAL = True   # Set to False if you don't want to update Local Postgres
+
+def get_target_sessions():
+    from app.core.config import settings
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    sessions = []
+    if SYNC_TO_CLOUD:
+        sessions.append(("Cloud DB", SessionLocal()))
+    
+    if SYNC_TO_LOCAL and hasattr(settings, "LOCAL_DATABASE_URL") and settings.LOCAL_DATABASE_URL:
+        try:
+            local_engine = create_engine(settings.LOCAL_DATABASE_URL, pool_pre_ping=True)
+            LocalSession = sessionmaker(autocommit=False, autoflush=False, bind=local_engine)
+            sessions.append(("Local DB", LocalSession()))
+        except Exception as e:
+            print(f"[Warning] Could not connect to Local DB for sync: {e}")
+            
+    return sessions
+
+def execute_on_all_dbs(db_sessions, store_fn, *args):
+    result_count = 0
+    for label, db in db_sessions:
+        try:
+            cnt = store_fn(db, *args)
+            if cnt:
+                result_count = cnt
+        except Exception as e:
+            print(f"    (Warning on {label}: {e})")
+    return result_count
+
 def run_sync():
-    print("Initiating Tally Sync: Fetching Active Companies...")
-    db = SessionLocal()
+    db_sessions = get_target_sessions()
+    if not db_sessions:
+        print("No active database sync targets enabled.")
+        return
+
+    active_labels = [label for label, _ in db_sessions]
+    print(f"Initiating Tally Sync across target databases: {active_labels}...")
+    primary_db = db_sessions[0][1]
+
     try:
         # Step 1: Query Tally for active companies list
         raw_xml = tally_client.fetch_active_companies()
         print("Tally Response received successfully. Registering companies...")
         
-        # Step 2: Parse XML and register companies in database
-        companies = tally_parser.parse_and_register_companies(db, raw_xml)
+        # Step 2: Parse XML and register companies in all active databases
+        companies = []
+        for label, db in db_sessions:
+            comps = tally_parser.parse_and_register_companies(db, raw_xml)
+            if not companies:
+                companies = comps
         
         print("\n--- BEGINNING MASTER DATA SYNC ---")
         for comp in companies:
@@ -62,78 +108,85 @@ def run_sync():
             # Step 3: Sync Groups
             print(f"  Fetching Account Groups from Tally...")
             groups_xml = tally_client.fetch_groups(comp.name)
-            group_log = TallyXmlLog(
-                company_id=comp.company_id,
-                payload_type="groups_metadata",
-                raw_xml=groups_xml,
-                status="pending"
-            )
-            db.add(group_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    g_log = TallyXmlLog(company_id=comp.company_id, payload_type="groups_metadata", raw_xml=groups_xml, status="pending")
+                    db.add(g_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Groups to database...")
-            groups_count = tally_parser.parse_and_store_groups(db, comp.company_id, groups_xml)
-            group_log.status = "parsed"
-            db.commit()
+            groups_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_groups, comp.company_id, groups_xml)
             print(f"  * Successfully synchronized {groups_count} Groups.")
 
             # Step 4: Sync Stock Groups
             print(f"  Fetching Stock Groups from Tally...")
             sg_xml = tally_client.fetch_stock_groups(comp.name)
-            sg_log = TallyXmlLog(company_id=comp.company_id, payload_type="stock_groups_metadata", raw_xml=sg_xml, status="pending")
-            db.add(sg_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    sg_log = TallyXmlLog(company_id=comp.company_id, payload_type="stock_groups_metadata", raw_xml=sg_xml, status="pending")
+                    db.add(sg_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Stock Groups...")
-            sg_count = tally_parser.parse_and_store_stock_groups(db, comp.company_id, sg_xml)
-            sg_log.status = "parsed"
-            db.commit()
+            sg_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_stock_groups, comp.company_id, sg_xml)
             print(f"  * Successfully synchronized {sg_count} Stock Groups.")
 
             # Step 5: Sync Units
             print(f"  Fetching Units of Measure from Tally...")
             unit_xml = tally_client.fetch_units(comp.name)
-            unit_log = TallyXmlLog(company_id=comp.company_id, payload_type="units_metadata", raw_xml=unit_xml, status="pending")
-            db.add(unit_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    u_log = TallyXmlLog(company_id=comp.company_id, payload_type="units_metadata", raw_xml=unit_xml, status="pending")
+                    db.add(u_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Units...")
-            unit_count = tally_parser.parse_and_store_units(db, comp.company_id, unit_xml)
-            unit_log.status = "parsed"
-            db.commit()
+            unit_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_units, comp.company_id, unit_xml)
             print(f"  * Successfully synchronized {unit_count} Units.")
 
             # Step 6: Sync Currencies
             print(f"  Fetching Currencies from Tally...")
             curr_xml = tally_client.fetch_currencies(comp.name)
-            curr_log = TallyXmlLog(company_id=comp.company_id, payload_type="currencies_metadata", raw_xml=curr_xml, status="pending")
-            db.add(curr_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    c_log = TallyXmlLog(company_id=comp.company_id, payload_type="currencies_metadata", raw_xml=curr_xml, status="pending")
+                    db.add(c_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Currencies...")
-            curr_count = tally_parser.parse_and_store_currencies(db, comp.company_id, curr_xml)
-            curr_log.status = "parsed"
-            db.commit()
+            curr_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_currencies, comp.company_id, curr_xml)
             print(f"  * Successfully synchronized {curr_count} Currencies.")
 
             # Step 7: Sync Stock Items
             print(f"  Fetching Stock Items from Tally...")
             si_xml = tally_client.fetch_stock_items(comp.name)
-            si_log = TallyXmlLog(company_id=comp.company_id, payload_type="stock_items_metadata", raw_xml=si_xml, status="pending")
-            db.add(si_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    si_log = TallyXmlLog(company_id=comp.company_id, payload_type="stock_items_metadata", raw_xml=si_xml, status="pending")
+                    db.add(si_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Stock Items...")
-            si_count = tally_parser.parse_and_store_stock_items(db, comp.company_id, si_xml)
-            si_log.status = "parsed"
-            db.commit()
+            si_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_stock_items, comp.company_id, si_xml)
             print(f"  * Successfully synchronized {si_count} Stock Items.")
 
             # Step 8: Sync Voucher Types
             print(f"  Fetching Voucher Types from Tally...")
             vt_xml = tally_client.fetch_voucher_types(comp.name)
-            vt_log = TallyXmlLog(company_id=comp.company_id, payload_type="voucher_types_metadata", raw_xml=vt_xml, status="pending")
-            db.add(vt_log)
-            db.commit()
+            for _, db in db_sessions:
+                try:
+                    vt_log = TallyXmlLog(company_id=comp.company_id, payload_type="voucher_types_metadata", raw_xml=vt_xml, status="pending")
+                    db.add(vt_log)
+                    db.commit()
+                except Exception:
+                    pass
             print(f"  Parsing and saving Voucher Types...")
-            vt_count = tally_parser.parse_and_store_voucher_types(db, comp.company_id, vt_xml)
-            vt_log.status = "parsed"
-            db.commit()
+            vt_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_voucher_types, comp.company_id, vt_xml)
             print(f"  * Successfully synchronized {vt_count} Voucher Types.")
 
             # Step 9: Sync Vouchers via monthly batch (replaces SHOWALL)
@@ -146,7 +199,7 @@ def run_sync():
             #   - Company already has vouchers → start from its earliest FY (covers re-syncs)
             #   - Brand new company            → start from BATCH_SYNC_START_YEAR
 
-            existing_min_date = db.execute(
+            existing_min_date = primary_db.execute(
                 text("SELECT MIN(date) FROM vouchers WHERE company_id = :company_id"),
                 {"company_id": comp.company_id}
             ).scalar()
@@ -162,37 +215,37 @@ def run_sync():
             today = datetime.date.today()
             print(f"  Syncing Vouchers via batched blocks ({sync_start} -> {today})...")
 
-            # Ensure virtual ledgers exist for the company
+            # Ensure virtual ledgers exist for the company across all target databases
             from app.models.ledger import Ledger
-            sales_bills_to_make = db.query(Ledger).filter(
-                Ledger.company_id == comp.company_id,
-                Ledger.name == "Sales Bills to Make"
-            ).first()
-            if not sales_bills_to_make:
-                sales_bills_to_make = Ledger(
-                    company_id=comp.company_id,
-                    name="Sales Bills to Make",
-                    group_name="Sales Accounts",
-                    is_deleted=False,
-                    tally_fields={"LEDGERCLOSINGVALUES.LIST": []}
-                )
-                db.add(sales_bills_to_make)
-                db.commit()
+            for _, target_db in db_sessions:
+                sales_bills_to_make = target_db.query(Ledger).filter(
+                    Ledger.company_id == comp.company_id,
+                    Ledger.name == "Sales Bills to Make"
+                ).first()
+                if not sales_bills_to_make:
+                    sales_bills_to_make = Ledger(
+                        company_id=comp.company_id,
+                        name="Sales Bills to Make",
+                        group_name="Sales Accounts",
+                        is_deleted=False,
+                        tally_fields={"LEDGERCLOSINGVALUES.LIST": []}
+                    )
+                    target_db.add(sales_bills_to_make)
 
-            purchase_bills_to_come = db.query(Ledger).filter(
-                Ledger.company_id == comp.company_id,
-                Ledger.name == "Purchase Bills to Come"
-            ).first()
-            if not purchase_bills_to_come:
-                purchase_bills_to_come = Ledger(
-                    company_id=comp.company_id,
-                    name="Purchase Bills to Come",
-                    group_name="Purchase Accounts",
-                    is_deleted=False,
-                    tally_fields={"LEDGERCLOSINGVALUES.LIST": []}
-                )
-                db.add(purchase_bills_to_come)
-                db.commit()
+                purchase_bills_to_come = target_db.query(Ledger).filter(
+                    Ledger.company_id == comp.company_id,
+                    Ledger.name == "Purchase Bills to Come"
+                ).first()
+                if not purchase_bills_to_come:
+                    purchase_bills_to_come = Ledger(
+                        company_id=comp.company_id,
+                        name="Purchase Bills to Come",
+                        group_name="Purchase Accounts",
+                        is_deleted=False,
+                        tally_fields={"LEDGERCLOSINGVALUES.LIST": []}
+                    )
+                    target_db.add(purchase_bills_to_come)
+                target_db.commit()
 
             total_vouchers = 0
             batch_from = sync_start
@@ -203,7 +256,7 @@ def run_sync():
             try:
                 print(f"  Fetching opening stock values as of {day_before}...")
                 si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=day_before)
-                tally_parser.parse_and_append_stock_item_closing_values(db, comp.company_id, si_val_xml, day_before)
+                execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, day_before)
             except Exception as ex:
                 print(f"      (Warning: Failed to fetch opening stock values as of {day_before}: {ex})")
 
@@ -226,11 +279,12 @@ def run_sync():
 
                 print(f"    {period_label} ({batch_from} -> {batch_to}) ...", end=" ", flush=True)
                 v_xml = tally_client.fetch_vouchers_for_period(comp.name, batch_from, batch_to)
-                count = tally_parser.parse_and_store_vouchers(db, comp.company_id, v_xml)
+                count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_vouchers, comp.company_id, v_xml)
                 total_vouchers += count
                 print(f"{count} vouchers" if count > 0 else "(empty)")
 
                 # Fetch and store stock item values at EACH month-end within this batch period (Smart Way)
+            # Fetch and store stock item values at EACH month-end within this batch period (Smart Way)
                 sub_from = batch_from
                 while sub_from <= batch_to:
                     sub_last_day = calendar.monthrange(sub_from.year, sub_from.month)[1]
@@ -239,7 +293,7 @@ def run_sync():
                     
                     try:
                         si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=sub_to)
-                        tally_parser.parse_and_append_stock_item_closing_values(db, comp.company_id, si_val_xml, sub_to)
+                        execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, sub_to)
                     except Exception as ex:
                         print(f"\n      (Warning: Failed to fetch stock item values as of {sub_to}: {ex})")
                     
@@ -250,7 +304,7 @@ def run_sync():
                         tb_sales_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Sales Accounts")
                         tb_purchase_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Purchase Accounts")
                         
-                        sales_invoiced_sum = db.execute(
+                        sales_invoiced_sum = primary_db.execute(
                             text("""
                                 SELECT COALESCE(SUM(CASE WHEN le.is_debit = false THEN le.amount ELSE -le.amount END), 0.0)
                                 FROM ledger_entries le
@@ -266,7 +320,7 @@ def run_sync():
                             {"company_id": comp.company_id, "sync_start": sync_start, "target_date": sub_to}
                         ).scalar()
                         
-                        purchase_invoiced_sum = db.execute(
+                        purchase_invoiced_sum = primary_db.execute(
                             text("""
                                 SELECT COALESCE(SUM(CASE WHEN le.is_debit = true THEN le.amount ELSE -le.amount END), 0.0)
                                 FROM ledger_entries le
@@ -284,41 +338,42 @@ def run_sync():
                         
                         date_str = sub_to.strftime("%Y%m%d")
                         
-                        # Update Sales Bills to Make closing values
-                        sales_ledger = db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Sales Bills to Make").first()
-                        if sales_ledger:
-                            tf = sales_ledger.tally_fields or {}
-                            hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
-                            if not isinstance(hist, list):
-                                hist = [hist] if hist else []
-                            hist = [entry for entry in hist if entry.get("DATE") != date_str]
-                            diff_sales = tb_sales_total - float(sales_invoiced_sum)
-                            hist.append({"DATE": date_str, "AMOUNT": f"{diff_sales:.2f}"})
-                            hist.sort(key=lambda x: x.get("DATE", ""))
-                            tf["LEDGERCLOSINGVALUES.LIST"] = hist
-                            sales_ledger.tally_fields = tf
-                            from sqlalchemy.orm.attributes import flag_modified
-                            flag_modified(sales_ledger, "tally_fields")
-                            db.add(sales_ledger)
+                        for _, target_db in db_sessions:
+                            # Update Sales Bills to Make closing values
+                            sales_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Sales Bills to Make").first()
+                            if sales_ledger:
+                                tf = sales_ledger.tally_fields or {}
+                                hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
+                                if not isinstance(hist, list):
+                                    hist = [hist] if hist else []
+                                hist = [entry for entry in hist if entry.get("DATE") != date_str]
+                                diff_sales = tb_sales_total - float(sales_invoiced_sum)
+                                hist.append({"DATE": date_str, "AMOUNT": f"{diff_sales:.2f}"})
+                                hist.sort(key=lambda x: x.get("DATE", ""))
+                                tf["LEDGERCLOSINGVALUES.LIST"] = hist
+                                sales_ledger.tally_fields = tf
+                                from sqlalchemy.orm.attributes import flag_modified
+                                flag_modified(sales_ledger, "tally_fields")
+                                target_db.add(sales_ledger)
 
-                        # Update Purchase Bills to Come closing values
-                        purchase_ledger = db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Purchase Bills to Come").first()
-                        if purchase_ledger:
-                            tf = purchase_ledger.tally_fields or {}
-                            hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
-                            if not isinstance(hist, list):
-                                hist = [hist] if hist else []
-                            hist = [entry for entry in hist if entry.get("DATE") != date_str]
-                            diff_purchase = tb_purchase_total - float(purchase_invoiced_sum)
-                            hist.append({"DATE": date_str, "AMOUNT": f"{diff_purchase:.2f}"})
-                            hist.sort(key=lambda x: x.get("DATE", ""))
-                            tf["LEDGERCLOSINGVALUES.LIST"] = hist
-                            purchase_ledger.tally_fields = tf
-                            from sqlalchemy.orm.attributes import flag_modified
-                            flag_modified(purchase_ledger, "tally_fields")
-                            db.add(purchase_ledger)
-                            
-                        db.commit()
+                            # Update Purchase Bills to Come closing values
+                            purchase_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Purchase Bills to Come").first()
+                            if purchase_ledger:
+                                tf = purchase_ledger.tally_fields or {}
+                                hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
+                                if not isinstance(hist, list):
+                                    hist = [hist] if hist else []
+                                hist = [entry for entry in hist if entry.get("DATE") != date_str]
+                                diff_purchase = tb_purchase_total - float(purchase_invoiced_sum)
+                                hist.append({"DATE": date_str, "AMOUNT": f"{diff_purchase:.2f}"})
+                                hist.sort(key=lambda x: x.get("DATE", ""))
+                                tf["LEDGERCLOSINGVALUES.LIST"] = hist
+                                purchase_ledger.tally_fields = tf
+                                from sqlalchemy.orm.attributes import flag_modified
+                                flag_modified(purchase_ledger, "tally_fields")
+                                target_db.add(purchase_ledger)
+                                
+                            target_db.commit()
                     except Exception as ex:
                         print(f"\n      (Warning: Failed to fetch provisional balances as of {sub_to}: {ex})")
                     
@@ -337,19 +392,23 @@ def run_sync():
                 batch_from = datetime.date(next_year, next_month, 1)
 
             # Log the completed batch sync
-            v_log = TallyXmlLog(
-                company_id=comp.company_id,
-                payload_type="vouchers_batch",
-                raw_xml=f"Batch sync: {sync_start} to {today}, total={total_vouchers}",
-                status="parsed"
-            )
-            db.add(v_log)
-            db.commit()
+            for _, target_db in db_sessions:
+                try:
+                    v_log = TallyXmlLog(
+                        company_id=comp.company_id,
+                        payload_type="vouchers_batch",
+                        raw_xml=f"Batch sync: {sync_start} to {today}, total={total_vouchers}",
+                        status="parsed"
+                    )
+                    target_db.add(v_log)
+                    target_db.commit()
+                except Exception:
+                    pass
             print(f"  * Successfully synchronized {total_vouchers} Vouchers total.")
 
             # Step 10: Sync Ledgers AFTER vouchers
             # Query the latest voucher date to determine the correct SVFROMDATE.
-            latest_vch_date = db.execute(
+            latest_vch_date = primary_db.execute(
                 text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
                 {"company_id": comp.company_id}
             ).scalar()
@@ -382,24 +441,28 @@ def run_sync():
                         pass
                         
                     # Save ledgers without triggering immediate deletion checks
-                    count = tally_parser.parse_and_store_ledgers(db, comp.company_id, ledgers_xml, update_deleted=False)
+                    count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_ledgers, comp.company_id, ledgers_xml, False)
                     total_ledgers_synced += count
                     print(f"{count} ledgers")
                 
-                # Perform the single is_deleted update at the end
+                # Perform the single is_deleted update at the end across all target DBs
                 if all_synced_ledger_names:
-                    db.query(Ledger).filter(
-                        Ledger.company_id == comp.company_id,
-                        Ledger.name.notin_(all_synced_ledger_names)
-                    ).update({"is_deleted": True}, synchronize_session=False)
-                    db.commit()
+                    for _, target_db in db_sessions:
+                        try:
+                            target_db.query(Ledger).filter(
+                                Ledger.company_id == comp.company_id,
+                                Ledger.name.notin_(all_synced_ledger_names)
+                            ).update({"is_deleted": True}, synchronize_session=False)
+                            target_db.commit()
+                        except Exception:
+                            pass
                 print(f"  * Successfully synchronized {total_ledgers_synced} Ledgers total.")
             else:
                 # Original single-query ledger sync
                 print(f"  Fetching Ledgers from Tally (reference date: {latest_vch_date})...")
                 ledgers_xml = tally_client.fetch_ledgers(comp.name, reference_date=latest_vch_date)
                 print(f"  Parsing and saving Ledgers to database...")
-                ledgers_count = tally_parser.parse_and_store_ledgers(db, comp.company_id, ledgers_xml, update_deleted=True)
+                ledgers_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_ledgers, comp.company_id, ledgers_xml, True)
                 print(f"  * Successfully synchronized {ledgers_count} Ledgers.")
 
             # If the company uses manual stock ledgers (not integrated), fetch opening balance of stock ledgers
@@ -409,13 +472,19 @@ def run_sync():
                     print(f"  Syncing opening stock ledger balances as of {sync_start}...")
                     day_before = sync_start - datetime.timedelta(days=1)
                     ledgers_xml_start = tally_client.fetch_ledgers(comp.name, reference_date=sync_start)
-                    tally_parser.parse_and_append_ledger_opening_as_closing(db, comp.company_id, ledgers_xml_start, day_before)
+                    execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_ledger_opening_as_closing, comp.company_id, ledgers_xml_start, day_before)
                 except Exception as ex:
                     print(f"      (Warning: Failed to fetch opening stock ledger values: {ex})")
 
-            # Update last sync time
-            comp.last_sync_time = datetime.datetime.now(datetime.timezone.utc)
-            db.commit()
+            # Update last sync time across all databases
+            for _, db in db_sessions:
+                try:
+                    c = db.query(Company).filter(Company.company_id == comp.company_id).first()
+                    if c:
+                        c.last_sync_time = datetime.datetime.now(datetime.timezone.utc)
+                    db.commit()
+                except Exception:
+                    pass
 
             # Post-commit cache invalidation: Only fires after successful commit
             from app.core.cache import cfo_cache
@@ -424,17 +493,17 @@ def run_sync():
         
         print("\n--- SYNC METRICS COMPLETED ---")
         for comp in companies:
-            db.refresh(comp)
-            g_count = db.query(Group).filter(Group.company_id == comp.company_id).count()
-            l_count = db.query(Ledger).filter(Ledger.company_id == comp.company_id).count()
-            sg_count = db.query(StockGroup).filter(StockGroup.company_id == comp.company_id).count()
-            si_count = db.query(StockItem).filter(StockItem.company_id == comp.company_id).count()
-            u_count = db.query(Unit).filter(Unit.company_id == comp.company_id).count()
-            c_count = db.query(Currency).filter(Currency.company_id == comp.company_id).count()
-            vt_count = db.query(VoucherType).filter(VoucherType.company_id == comp.company_id).count()
-            v_count = db.query(Voucher).filter(Voucher.company_id == comp.company_id).count()
-            le_count = db.query(LedgerEntry).filter(LedgerEntry.company_id == comp.company_id).count()
-            se_count = db.query(StockEntry).filter(StockEntry.company_id == comp.company_id).count()
+            primary_db.refresh(comp)
+            g_count = primary_db.query(Group).filter(Group.company_id == comp.company_id).count()
+            l_count = primary_db.query(Ledger).filter(Ledger.company_id == comp.company_id).count()
+            sg_count = primary_db.query(StockGroup).filter(StockGroup.company_id == comp.company_id).count()
+            si_count = primary_db.query(StockItem).filter(StockItem.company_id == comp.company_id).count()
+            u_count = primary_db.query(Unit).filter(Unit.company_id == comp.company_id).count()
+            c_count = primary_db.query(Currency).filter(Currency.company_id == comp.company_id).count()
+            vt_count = primary_db.query(VoucherType).filter(VoucherType.company_id == comp.company_id).count()
+            v_count = primary_db.query(Voucher).filter(Voucher.company_id == comp.company_id).count()
+            le_count = primary_db.query(LedgerEntry).filter(LedgerEntry.company_id == comp.company_id).count()
+            se_count = primary_db.query(StockEntry).filter(StockEntry.company_id == comp.company_id).count()
             
             print(f"Company: {comp.name}")
             print(f"  +-- ID: {comp.company_id}")
@@ -453,7 +522,7 @@ def run_sync():
             print(f"  +-- Last Synced At: {comp.last_sync_time}")
         
         # Check logs count
-        logs_count = db.query(TallyXmlLog).count()
+        logs_count = primary_db.query(TallyXmlLog).count()
         print(f"\nTotal Tally XML logs stored in DB: {logs_count}")
         print("-------------------------------")
         
@@ -461,7 +530,11 @@ def run_sync():
         print(f"\nSYNC FAILED: {e}")
         sys.exit(1)
     finally:
-        db.close()
+        for _, db in db_sessions:
+            try:
+                db.close()
+            except Exception:
+                pass
 
 if __name__ == "__main__":
     run_sync()

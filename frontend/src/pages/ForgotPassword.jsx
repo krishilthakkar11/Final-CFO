@@ -27,13 +27,13 @@ export default function ForgotPassword() {
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans select-none relative overflow-hidden items-center justify-center p-6">
       {/* Decorative Background Glows */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d9488]/5 blur-[120px] pointer-events-none" />
+      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
       <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
 
       <div className="w-full max-w-[450px] bg-white border border-slate-200/60 rounded-2xl shadow-xl shadow-slate-200/40 p-8 md:p-10 z-10 relative">
         {/* Brand Logo Header */}
         <div className="flex flex-col items-center mb-8">
-          <div className="w-12 h-12 bg-gradient-to-tr from-[#0d9488] to-[#0f766e] rounded-2xl flex items-center justify-center shadow-lg shadow-teal-500/10 mb-4">
+          <div className="w-12 h-12 bg-[#0d253d] rounded-2xl flex items-center justify-center shadow-lg shadow-slate-900/10 mb-4">
             <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
               <path strokeLinecap="round" strokeLinejoin="round" d="M15 7a2 2 0 012 2m0 0a2 2 0 01-2 2m0-4a2 2 0 01-2-2m0 0a2 2 0 00-2 2m0 0v12m0 0h6" />
             </svg>
@@ -46,7 +46,7 @@ export default function ForgotPassword() {
 
         {submitted ? (
           <div className="text-center py-4">
-            <div className="w-12 h-12 bg-teal-50 border border-teal-100 text-teal-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <div className="w-12 h-12 bg-sky-50 border border-sky-100 text-[#0d253d] rounded-full flex items-center justify-center mx-auto mb-4">
               <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 19v-8.93a2 2 0 01.89-1.664l8-5.333a2 2 0 012.22 0l8 5.333A2 2 0 0121 10.07V19M3 19a2 2 0 002 2h14a2 2 0 002-2M3 19l6.75-4.5M21 19l-6.75-4.5M3 10l6.75 4.5M21 10l-6.75 4.5m0 0l-1.14.76a2 2 0 01-2.22 0l-1.14-.76" />
               </svg>
@@ -58,7 +58,7 @@ export default function ForgotPassword() {
             <div className="mt-8">
               <Link
                 to="/login"
-                className="text-xs font-semibold text-[#0d9488] hover:text-[#0f766e] transition-colors border border-slate-200 hover:border-[#0d9488]/20 rounded-xl px-5 py-2.5 bg-white shadow-sm hover:shadow-md block w-full text-center"
+                className="text-xs font-semibold text-[#0d253d] hover:text-[#08192a] transition-colors border border-slate-200 rounded-xl px-5 py-2.5 bg-white shadow-sm hover:shadow-md block w-full text-center"
               >
                 Back to Sign In
               </Link>
@@ -86,7 +86,7 @@ export default function ForgotPassword() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="e.g. name@company.com"
-                className="w-full bg-white border border-slate-200 focus:border-[#0d9488] focus:ring-4 focus:ring-teal-500/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
+                className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl px-4 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans"
               />
             </div>
 
@@ -96,14 +96,14 @@ export default function ForgotPassword() {
               className={`w-full py-4 rounded-xl text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 loading || !email
                   ? 'bg-slate-300 cursor-not-allowed opacity-75'
-                  : 'bg-[#0d9488] hover:bg-[#0f766e] active:bg-[#115e59] shadow-lg shadow-teal-500/10 hover:translate-y-[-1px]'
+                  : 'bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] shadow-lg shadow-slate-900/10 hover:translate-y-[-1px]'
               }`}
             >
               {loading ? 'Sending Request...' : 'Send Reset Link'}
             </button>
 
             <div className="text-center mt-3">
-              <Link to="/login" className="text-xs font-semibold text-slate-500 hover:text-[#0d9488] transition-colors">
+              <Link to="/login" className="text-xs font-semibold text-slate-500 hover:text-[#0d253d] transition-colors">
                 Cancel and return to login
               </Link>
             </div>
