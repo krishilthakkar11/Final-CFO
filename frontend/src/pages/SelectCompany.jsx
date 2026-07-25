@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useDashboard } from '../hooks/useDashboardData';
+import * as api from '../services/api';
 
 export default function SelectCompany() {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUserAvatar } = useAuth();
   const { companies, setSelectedCompany, isCompaniesLoading } = useDashboard();
   const navigate = useNavigate();
 
@@ -13,9 +14,7 @@ export default function SelectCompany() {
   const [selected, setSelected] = useState(null);
   const dropdownRef = useRef(null);
 
-  const [avatar, setAvatar] = useState(() => {
-    return localStorage.getItem('user_avatar') || null;
-  });
+  const avatar = user?.avatar_url || localStorage.getItem('user_avatar') || null;
   const [showMenu, setShowMenu] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
   const fileInputRef = useRef(null);
@@ -36,10 +35,15 @@ export default function SelectCompany() {
     setIsViewing(true);
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setShowMenu(false);
-    setAvatar(null);
     localStorage.removeItem('user_avatar');
+    if (updateUserAvatar) updateUserAvatar(null);
+    try {
+      await api.updateProfilePicture(null);
+    } catch (err) {
+      console.error('Failed to remove avatar:', err);
+    }
   };
 
   const handleFileChange = (e) => {
@@ -50,10 +54,15 @@ export default function SelectCompany() {
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const base64Data = event.target.result;
-        setAvatar(base64Data);
         localStorage.setItem('user_avatar', base64Data);
+        if (updateUserAvatar) updateUserAvatar(base64Data);
+        try {
+          await api.updateProfilePicture(base64Data);
+        } catch (err) {
+          console.error('Failed to upload avatar:', err);
+        }
       };
       reader.readAsDataURL(file);
     }
