@@ -38,6 +38,7 @@ class UserResponse(BaseModel):
     email: str
     role: str
     is_super_admin: bool
+    avatar_url: str | None = None
 
     class Config:
         from_attributes = True
@@ -45,12 +46,35 @@ class UserResponse(BaseModel):
 class UpdateAvatarRequest(BaseModel):
     avatar_url: str | None = None
 
-@router.put("/profile-picture")
+def get_user_avatar_url(user_id: uuid.UUID, db: Session) -> str | None:
+    try:
+        log = db.query(AuditLog).filter(
+            AuditLog.user_id == user_id,
+            AuditLog.event_type == "user_avatar_url"
+        ).order_by(AuditLog.timestamp.desc()).first()
+        return log.details if log and log.details else None
+    except Exception:
+        return None
+
+@router.put("/profile-picture", response_model=UserResponse)
 async def update_profile_picture(
     payload: UpdateAvatarRequest,
-    current_user: Annotated[User, Depends(get_current_user)]
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)]
 ):
-    return {"message": "Profile picture updated successfully", "avatar_url": payload.avatar_url}
+    avatar_val = payload.avatar_url if payload.avatar_url else ""
+    log = AuditLog(
+        user_id=current_user.user_id,
+        event_type="user_avatar_url",
+        details=avatar_val,
+        ip_address="127.0.0.1"
+    )
+    db.add(log)
+    db.commit()
+    
+    resp = UserResponse.model_validate(current_user)
+    resp.avatar_url = payload.avatar_url
+    return resp
 
 @router.post("/login", response_model=UserResponse)
 async def login(
@@ -107,7 +131,9 @@ async def login(
     db.add(success_log)
     db.commit()
     
-    return user
+    resp = UserResponse.model_validate(user)
+    resp.avatar_url = get_user_avatar_url(user.user_id, db)
+    return resp
 
 @router.post("/logout")
 async def logout(response: Response, current_user: Annotated[User, Depends(get_current_user)]):
@@ -121,8 +147,13 @@ async def logout(response: Response, current_user: Annotated[User, Depends(get_c
     return {"message": "Logged out successfully"}
 
 @router.get("/me", response_model=UserResponse)
-async def read_me(current_user: Annotated[User, Depends(get_current_user)]):
-    return current_user
+async def read_me(
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[Session, Depends(get_db)]
+):
+    resp = UserResponse.model_validate(current_user)
+    resp.avatar_url = get_user_avatar_url(current_user.user_id, db)
+    return resp
 
 @router.post("/forgot-password")
 async def forgot_password(
