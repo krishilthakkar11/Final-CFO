@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
-import { useDashboard, formatINR } from '../hooks/useDashboardData';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useDashboard, slugify, formatINR } from '../hooks/useDashboardData';
 import * as api from '../services/api';
 import DrillDownModal from '../components/DrillDownModal';
 
@@ -20,11 +21,50 @@ const ACCOUNT_GROUPS = [
   { name: 'Indirect Incomes', icon: '📊' },
 ];
 
-export default function Accounts() {
-  const { selectedCompany, fromDate, toDate } = useDashboard();
-  const [drillGroup, setDrillGroup] = useState(null);
+function resolveGroupName(slugOrName) {
+  if (!slugOrName) return null;
+  const decoded = decodeURIComponent(slugOrName);
+  const found = ACCOUNT_GROUPS.find(g => slugify(g.name) === slugify(decoded) || g.name === decoded);
+  return found ? found.name : decoded;
+}
+
+export default function Accounts({ activeModal }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
+  const { selectedCompany, fromDate, toDate, buildContextUrl } = useDashboard();
   const [groupBalances, setGroupBalances] = useState({});
   const [loading, setLoading] = useState(true);
+
+  // Smart Close Navigation Handler
+  const handleModalClose = useCallback(() => {
+    if (location.key !== 'default') {
+      navigate(-1);
+    } else {
+      navigate(buildContextUrl('/accounts'));
+    }
+  }, [location.key, navigate, buildContextUrl]);
+
+  // Decode URI params safely for group and ledger drilldowns
+  const drillGroup = activeModal === 'group-drilldown' && params.groupSlug 
+    ? resolveGroupName(params.groupSlug) 
+    : null;
+    
+  const drillLedger = activeModal === 'ledger-drilldown' && params.ledgerSlug 
+    ? decodeURIComponent(params.ledgerSlug) 
+    : null;
+
+  const handleDrillGroup = (groupName) => {
+    if (groupName) {
+      navigate(buildContextUrl(`/accounts/groups/${slugify(groupName)}`));
+    }
+  };
+
+  const handleDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/accounts/ledgers/${slugify(ledgerName)}`));
+    }
+  };
 
   useEffect(() => {
     if (!selectedCompany) return;
@@ -72,7 +112,7 @@ export default function Accounts() {
             <div
               key={group.name}
               className="bg-white rounded-lg border border-[#e3e8ee] shadow-[0_1px_3px_rgba(0,55,112,0.08)] p-5 hover:shadow-[0_8px_24px_rgba(0,55,112,0.08),_0_2px_6px_rgba(0,55,112,0.04)] transition-shadow duration-200 ease-in-out cursor-pointer"
-              onClick={() => setDrillGroup(group.name)}
+              onClick={() => handleDrillGroup(group.name)}
             >
               <div className="flex items-center gap-3">
                 <span className="text-2xl select-none">{group.icon}</span>
@@ -109,9 +149,10 @@ export default function Accounts() {
       </div>
 
       <DrillDownModal
-        isOpen={!!drillGroup}
-        onClose={() => setDrillGroup(null)}
+        isOpen={drillGroup !== null || drillLedger !== null}
+        onClose={handleModalClose}
         groupName={drillGroup}
+        ledgerName={drillLedger}
       />
     </>
   );

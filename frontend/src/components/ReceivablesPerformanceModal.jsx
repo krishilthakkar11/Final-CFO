@@ -96,7 +96,6 @@ export default function ReceivablesPerformanceModal({ isOpen, onClose, onDrillLe
   };
 
   const handleLedgerClick = (ledgerName) => {
-    onClose();
     onDrillLedger(ledgerName);
   };
 
@@ -105,8 +104,8 @@ export default function ReceivablesPerformanceModal({ isOpen, onClose, onDrillLe
   };
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] z-[200] flex justify-center overflow-y-auto" onClick={onClose}>
-      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-64px)] h-fit m-8 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}
         <div className="flex items-center justify-between mb-6 border-b border-[#e3e8ee] pb-4 select-none">

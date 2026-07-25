@@ -228,6 +228,13 @@ export function fetchMe() {
   return request('/auth/me');
 }
 
+export function updateProfilePicture(avatarUrl) {
+  return request('/auth/profile-picture', {}, {
+    method: 'PUT',
+    body: JSON.stringify({ avatar_url: avatarUrl }),
+  });
+}
+
 export function forgotPassword(email) {
   return request('/auth/forgot-password', {}, {
     method: 'POST',

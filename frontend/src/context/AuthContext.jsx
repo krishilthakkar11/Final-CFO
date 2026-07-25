@@ -44,6 +44,10 @@ export function AuthProvider({ children }) {
     }
   };
 
+  const updateUserAvatar = (newAvatarUrl) => {
+    setUser((prev) => (prev ? { ...prev, avatar_url: newAvatarUrl } : null));
+  };
+
   const value = {
     user,
     loading,
@@ -51,6 +55,7 @@ export function AuthProvider({ children }) {
     isAdmin: user?.role === 'admin',
     login: loginUser,
     logout: logoutUser,
+    updateUserAvatar,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

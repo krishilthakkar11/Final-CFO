@@ -39,7 +39,7 @@ function formatTallyDate(dateStr) {
   return `${day}-${month}-${d.getFullYear()}`;
 }
 
-export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName }) {
+export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName, onDrillGroup, onDrillLedger }) {
   const { 
     selectedCompany, 
     fromDate, 
@@ -150,38 +150,44 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
   // Handle click on items in Group Breakdown table
   const handleGroupItemClick = async (item) => {
     if (item.is_group) {
-      // Drills down another group level
-      setNavStack([...navStack, item.ledger_name]);
+      if (onDrillGroup) {
+        onDrillGroup(item.ledger_name);
+      } else {
+        setNavStack((prev) => [...prev, item.ledger_name]);
+      }
     } else {
-      // Leaf ledger - fetches monthly summary
-      if (!selectedCompany) return;
-      setSelectedLedger(item.ledger_name);
-      setViewMode('summary');
-      setLoading(true);
-      try {
-        const primary = api.fetchLedgerMonthlySummary(
-          selectedCompany.company_id,
-          item.ledger_name,
-          fromDate,
-          toDate
-        );
-        const comparison = isCompareActive
-          ? api.fetchLedgerMonthlySummary(
-              selectedCompany.company_id,
-              item.ledger_name,
-              compareFromDate,
-              compareToDate
-            )
-          : Promise.resolve(null);
+      if (onDrillLedger) {
+        onDrillLedger(item.ledger_name);
+      } else {
+        if (!selectedCompany) return;
+        setSelectedLedger(item.ledger_name);
+        setViewMode('summary');
+        setLoading(true);
+        try {
+          const primary = api.fetchLedgerMonthlySummary(
+            selectedCompany.company_id,
+            item.ledger_name,
+            fromDate,
+            toDate
+          );
+          const comparison = isCompareActive
+            ? api.fetchLedgerMonthlySummary(
+                selectedCompany.company_id,
+                item.ledger_name,
+                compareFromDate,
+                compareToDate
+              )
+            : Promise.resolve(null);
 
-        const [resA, resB] = await Promise.all([primary, comparison]);
-        setMonthlySummary(resA);
-        setCompareMonthlySummary(resB);
-      } catch {
-        setMonthlySummary(null);
-        setCompareMonthlySummary(null);
-      } finally {
-        setLoading(false);
+          const [resA, resB] = await Promise.all([primary, comparison]);
+          setMonthlySummary(resA);
+          setCompareMonthlySummary(resB);
+        } catch {
+          setMonthlySummary(null);
+          setCompareMonthlySummary(null);
+        } finally {
+          setLoading(false);
+        }
       }
     }
   };
@@ -189,6 +195,10 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
   // Handle click on month row in monthly summary table
   const handleMonthClick = async (monthEntry) => {
     if (!selectedCompany || !selectedLedger) return;
+    const fromDateStr = monthEntry.from_date || monthEntry.itemA?.from_date || monthEntry.itemB?.from_date;
+    const toDateStr = monthEntry.to_date || monthEntry.itemA?.to_date || monthEntry.itemB?.to_date;
+    if (!fromDateStr || !toDateStr) return;
+
     setSelectedMonth(monthEntry);
     setViewMode('vouchers');
     setLoading(true);
@@ -196,10 +206,10 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
       const data = await api.fetchLedgerVouchers(
         selectedCompany.company_id,
         selectedLedger,
-        monthEntry.from_date,
-        monthEntry.to_date
+        fromDateStr,
+        toDateStr
       );
-      setVouchers(data);
+      setVouchers(data || []);
     } catch {
       setVouchers([]);
     } finally {
@@ -213,19 +223,6 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
       setSelectedMonth(null);
       setVouchers([]);
       setViewMode('summary');
-    } else if (viewMode === 'summary') {
-      if (navStack.length > 0) {
-        // Return to group breakdown
-        setSelectedLedger(null);
-        setMonthlySummary(null);
-        setCompareMonthlySummary(null);
-        setViewMode('group');
-      } else {
-        onClose();
-      }
-    } else if (navStack.length > 1) {
-      // Pop previous subgroup from stack
-      setNavStack(navStack.slice(0, -1));
     } else {
       onClose();
     }
@@ -297,8 +294,8 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
   }
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] z-[200] flex justify-center overflow-y-auto" onClick={onClose}>
-      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-64px)] h-fit m-8 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}
         <div className="flex items-center justify-between mb-6 border-b border-[#e3e8ee] pb-4 select-none">
@@ -359,8 +356,8 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
                     <td className="p-4 text-sm font-medium border-b border-[#e3e8ee]">
                       <span className="inline-flex items-center text-xxs font-medium py-0.5 px-2 rounded-pill bg-[#dbeafe] text-primary-deep select-none uppercase tracking-[0.1px]">{v.voucher_type}</span>
                     </td>
-                    <td className="p-4 text-sm font-medium border-b border-[#e3e8ee] text-tally-slate max-w-[300px] overflow-hidden text-ellipsis whitespace-nowrap" title={v.party_name}>
-                      {v.party_name || '—'}
+                    <td className="p-4 text-sm font-medium border-b border-[#e3e8ee] text-tally-slate max-w-[300px] overflow-hidden text-ellipsis whitespace-nowrap" title={v.particulars || v.party_name}>
+                      {v.particulars || v.party_name || '—'}
                     </td>
                     <td className="p-4 text-sm font-medium border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] text-tally-slate">
                       {v.debit_amount > 0 ? formatTallyNumber(v.debit_amount) : ''}
@@ -659,7 +656,14 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName 
                 )}
               </thead>
               <tbody>
-                {breakdown.map((item, i) => {
+                {([...breakdown].sort((a, b) => {
+                  const valA = Math.abs(a.net_transactions || 0) + Math.abs(a.closing_balance || 0);
+                  const valB = Math.abs(b.net_transactions || 0) + Math.abs(b.closing_balance || 0);
+                  const hasA = valA > 0 ? 1 : 0;
+                  const hasB = valB > 0 ? 1 : 0;
+                  if (hasA !== hasB) return hasB - hasA;
+                  return (a.ledger_name || '').localeCompare(b.ledger_name || '');
+                })).map((item, i) => {
                   const compItem = findCompareBreakdown(item.ledger_name);
                   const valB = compItem ? compItem.closing_balance : 0;
                   const varCell = getVariance(item.closing_balance, valB);

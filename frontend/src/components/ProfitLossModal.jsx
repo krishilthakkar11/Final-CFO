@@ -80,7 +80,6 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
   };
 
   const handleItemClick = (item) => {
-    onClose();
     if (item.is_group) {
       onDrillGroup(item.name);
     } else {
@@ -183,15 +182,27 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
           className={`grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded cursor-pointer transition-colors duration-200 ${
             hasChildren ? 'hover:bg-[#f1f5f9]' : ''
           } text-[#0d253d]`}
-          onClick={() => hasChildren && toggleExpand(group.name)}
+          onClick={() => {
+            if (hasChildren) toggleExpand(group.name);
+            onDrillGroup(group.name);
+          }}
         >
           <span className={`${isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5`}>
             {hasChildren && (
-              <span className="text-xxs text-tally-muted transition-transform duration-100 shrink-0" style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}>
+              <span 
+                className="text-xxs text-tally-muted transition-transform duration-100 shrink-0 p-1 hover:text-indigo-600" 
+                style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleExpand(group.name);
+                }}
+              >
                 ▶
               </span>
             )}
-            <span className="truncate" title={displayName || group.name}>{displayName || group.name}</span>
+            <span className="truncate hover:text-indigo-600 hover:underline" title={displayName || group.name}>
+              {displayName || group.name}
+            </span>
           </span>
           {isCompareActive ? (
             <>
@@ -243,8 +254,8 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
   };
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] z-[200] flex justify-center overflow-y-auto" onClick={onClose}>
-      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-64px)] h-fit m-8 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}
         <div className="flex items-center justify-between mb-6 border-b border-[#e3e8ee] pb-4 select-none">

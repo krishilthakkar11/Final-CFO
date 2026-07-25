@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useDashboard } from '../hooks/useDashboardData';
+import * as api from '../services/api';
 
 const navItems = [
   {
@@ -38,12 +40,11 @@ const navItems = [
 ];
 
 export default function Sidebar() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, logout, updateUserAvatar } = useAuth();
+  const { buildContextUrl } = useDashboard();
   const fileInputRef = useRef(null);
   
-  const [avatar, setAvatar] = useState(() => {
-    return localStorage.getItem('user_avatar') || null;
-  });
+  const avatar = user?.avatar_url || localStorage.getItem('user_avatar') || null;
   const [showMenu, setShowMenu] = useState(false);
   const [isViewing, setIsViewing] = useState(false);
 
@@ -63,10 +64,15 @@ export default function Sidebar() {
     setIsViewing(true);
   };
 
-  const handleRemovePhoto = () => {
+  const handleRemovePhoto = async () => {
     setShowMenu(false);
-    setAvatar(null);
     localStorage.removeItem('user_avatar');
+    if (updateUserAvatar) updateUserAvatar(null);
+    try {
+      await api.updateProfilePicture(null);
+    } catch (err) {
+      console.error('Failed to remove avatar from server:', err);
+    }
   };
 
   const handleFileChange = (e) => {
@@ -77,17 +83,22 @@ export default function Sidebar() {
         return;
       }
       const reader = new FileReader();
-      reader.onload = (event) => {
+      reader.onload = async (event) => {
         const base64Data = event.target.result;
-        setAvatar(base64Data);
         localStorage.setItem('user_avatar', base64Data);
+        if (updateUserAvatar) updateUserAvatar(base64Data);
+        try {
+          await api.updateProfilePicture(base64Data);
+        } catch (err) {
+          console.error('Failed to upload avatar to server:', err);
+        }
       };
       reader.readAsDataURL(file);
     }
   };
 
   return (
-    <aside className="w-[72px] bg-[#0d253d] text-white border-r border-[#08192a] flex flex-col items-center py-4 fixed top-0 left-0 bottom-0 z-[100] shadow-[2px_0_10px_rgba(0,0,0,0.15)]">
+    <aside className="w-[88px] bg-[#0d253d] text-white border-r border-[#08192a] flex flex-col items-center py-4 fixed top-0 left-0 bottom-0 z-[100] shadow-[2px_0_10px_rgba(0,0,0,0.15)]">
       {/* Hidden File Input for Profile Picture Upload */}
       <input
         type="file"
@@ -126,8 +137,8 @@ export default function Sidebar() {
         </div>
 
         {/* User Name & Role Badge Below Avatar */}
-        <div className="flex flex-col items-center text-center mt-1.5 mb-4 w-full px-0.5 select-none">
-          <span className="text-[10px] font-bold text-white truncate w-full max-w-[64px]" title={user?.username}>
+        <div className="flex flex-col items-center text-center mt-1.5 mb-4 w-full px-1 select-none">
+          <span className="text-[11px] font-bold text-white truncate w-full max-w-[76px]" title={user?.username}>
             {user?.username || 'User'}
           </span>
           <span className="text-[8px] font-extrabold uppercase tracking-wider text-sky-200 bg-white/10 border border-white/20 px-1 py-0.2 rounded mt-0.5 leading-none">
@@ -155,15 +166,16 @@ export default function Sidebar() {
                 className="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center gap-2 cursor-pointer"
               >
                 <svg className="w-3.5 h-3.5 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                  <circle cx="12" cy="13" r="4" />
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="17 8 12 3 7 8" />
+                  <line x1="12" y1="3" x2="12" y2="15" />
                 </svg>
                 Change Photo
               </button>
               {avatar && (
                 <button
                   onClick={handleRemovePhoto}
-                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer border-t border-slate-100 mt-1"
+                  className="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center gap-2 cursor-pointer border-t border-slate-100 mt-0.5 pt-1.5"
                 >
                   <svg className="w-3.5 h-3.5 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <polyline points="3 6 5 6 21 6" />
@@ -209,16 +221,16 @@ export default function Sidebar() {
         </div>
       )}
 
-      <nav className="flex flex-col items-center gap-2.5 w-full">
+      <nav className="flex flex-col items-center gap-3 w-full px-2">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
-            to={item.path}
+            to={buildContextUrl(item.path)}
             end={item.path === '/'}
             className={({ isActive }) =>
-              `w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
+              `w-16 h-16 flex flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
                 isActive
-                  ? 'text-[#0d253d] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-105 font-extrabold'
+                  ? 'text-sky-200 bg-sky-900/35 border border-sky-400/20 font-extrabold backdrop-blur-xs'
                   : 'text-slate-300 bg-transparent hover:text-white hover:bg-white/10'
               }`
             }
@@ -232,9 +244,9 @@ export default function Sidebar() {
           <NavLink
             to="/admin"
             className={({ isActive }) =>
-              `w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
+              `w-16 h-16 flex flex-col items-center justify-center gap-1 rounded-xl text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none decoration-transparent ${
                 isActive
-                  ? 'text-[#0d253d] bg-white shadow-[0_4px_14px_rgba(0,0,0,0.25)] scale-105 font-extrabold'
+                  ? 'text-sky-200 bg-sky-900/35 border border-sky-400/20 font-extrabold backdrop-blur-xs'
                   : 'text-slate-300 bg-transparent hover:text-white hover:bg-white/10'
               }`
             }
@@ -249,10 +261,10 @@ export default function Sidebar() {
         )}
       </nav>
 
-      <div className="mt-auto flex flex-col items-center">
+      <div className="mt-auto flex flex-col items-center w-full px-2">
         <button
           onClick={logout}
-          className="w-14 h-14 flex flex-col items-center justify-center gap-0.5 rounded-xl text-slate-300 hover:text-rose-300 hover:bg-white/10 text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none bg-transparent"
+          className="w-16 h-16 flex flex-col items-center justify-center gap-1 rounded-xl text-slate-300 hover:text-rose-300 hover:bg-white/10 text-[9px] font-bold uppercase tracking-[0.5px] cursor-pointer transition-all duration-150 ease-in-out border-none bg-transparent"
           title="Sign Out"
         >
           <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

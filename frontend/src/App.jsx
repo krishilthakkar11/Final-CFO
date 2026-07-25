@@ -42,12 +42,40 @@ function MainAppLayout() {
       <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-indigo-200/40 via-purple-100/20 to-transparent rounded-full filter blur-[100px] pointer-events-none z-[-1]" />
       
       <Sidebar />
-      <div className="ml-[72px] flex-1 min-w-0 flex flex-col">
+      <div className="ml-[88px] flex-1 min-w-0 flex flex-col">
         <HeaderBar />
         <main className="p-6 md:p-8 flex-1">
           <Routes>
             <Route path="/" element={<Overview />} />
+            
+            {/* Cash Flow Routes */}
+            <Route path="/cash-flow" element={<Overview activeModal="cash-flow" />} />
+            <Route path="/cash-flow/groups/:groupSlug" element={<Overview activeModal="cf-group-drilldown" />} />
+            <Route path="/cash-flow/ledgers/:ledgerSlug" element={<Overview activeModal="cf-ledger-drilldown" />} />
+            
+            {/* Profit & Loss Routes */}
+            <Route path="/profit-loss" element={<Overview activeModal="profit-loss" />} />
+            <Route path="/profit-loss/groups/:groupSlug" element={<Overview activeModal="pl-group-drilldown" />} />
+            <Route path="/profit-loss/ledgers/:ledgerSlug" element={<Overview activeModal="pl-ledger-drilldown" />} />
+            
+            {/* Balance Sheet Routes */}
+            <Route path="/balance-sheet" element={<Overview activeModal="balance-sheet" />} />
+            <Route path="/balance-sheet/groups/:groupSlug" element={<Overview activeModal="bs-group-drilldown" />} />
+            <Route path="/balance-sheet/ledgers/:ledgerSlug" element={<Overview activeModal="bs-ledger-drilldown" />} />
+            
+            {/* Receivables Routes */}
+            <Route path="/receivables" element={<Overview activeModal="receivables" />} />
+            <Route path="/receivables/ledgers/:ledgerSlug" element={<Overview activeModal="rec-ledger-drilldown" />} />
+
+            {/* Direct Group/Ledger Routes */}
+            <Route path="/groups/:groupSlug" element={<Overview activeModal="group-drilldown" />} />
+            <Route path="/ledgers/:ledgerSlug" element={<Overview activeModal="ledger-drilldown" />} />
+            
+            {/* Accounts Page Routes */}
             <Route path="/accounts" element={<Accounts />} />
+            <Route path="/accounts/groups/:groupSlug" element={<Accounts activeModal="group-drilldown" />} />
+            <Route path="/accounts/ledgers/:ledgerSlug" element={<Accounts activeModal="ledger-drilldown" />} />
+            
             <Route path="/ratios" element={<Ratios />} />
           </Routes>
         </main>

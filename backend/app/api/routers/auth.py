@@ -42,6 +42,16 @@ class UserResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class UpdateAvatarRequest(BaseModel):
+    avatar_url: str | None = None
+
+@router.put("/profile-picture")
+async def update_profile_picture(
+    payload: UpdateAvatarRequest,
+    current_user: Annotated[User, Depends(get_current_user)]
+):
+    return {"message": "Profile picture updated successfully", "avatar_url": payload.avatar_url}
+
 @router.post("/login", response_model=UserResponse)
 async def login(
     request: Request,

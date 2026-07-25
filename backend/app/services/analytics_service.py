@@ -201,78 +201,18 @@ class AnalyticsService:
 
         return total_balance
 
-    def get_batch_ledger_balances(self, db: Session, company_id: str, ledger_names: List[str], to_date: datetime.date) -> Dict[str, float]:
+    def get_batch_ledger_balances(self, db: Session, company_id: str, ledger_names: List[str], to_date: datetime.date, from_date: datetime.date | None = None) -> Dict[str, float]:
         """
-        Calculates net closing balances for a list of ledgers up to to_date in a SINGLE batch SQL query.
+        Calculates net closing balances for a list of ledgers up to to_date.
         Returns a dictionary {ledger_name: closing_balance}.
         """
         if not ledger_names:
             return {}
 
-        ledgers = db.execute(
-            text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
-            {"company_id": company_id, "ledger_names": ledger_names}
-        ).fetchall()
-
-        if not ledgers:
-            return {l: 0.0 for l in ledger_names}
-
-        latest_vch_date = db.execute(
-            text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
-            {"company_id": company_id}
-        ).scalar()
-        ref_date = latest_vch_date if latest_vch_date else datetime.date.today()
-        fy_start_year = ref_date.year if ref_date.month >= 4 else ref_date.year - 1
-        op_date = datetime.date(fy_start_year, 4, 1)
-
-        to_date_str = to_date.strftime("%Y%m%d")
-        bal_map = {}
-        bs_names = []
-
-        for row in ledgers:
-            lname, gname, op_bal, is_pos, tf = row
-            tf = tf or {}
-
-            if gname == "Stock-in-Hand":
-                hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
-                if not isinstance(hist, list):
-                    hist = [hist] if hist else []
-                valid_entries = [e for e in hist if e.get("DATE") and e.get("DATE") <= to_date_str]
-                if valid_entries:
-                    valid_entries.sort(key=lambda x: x.get("DATE", ""))
-                    bal_map[lname] = abs(float(valid_entries[-1].get("AMOUNT", 0.0)))
-                else:
-                    bal_map[lname] = 0.0
-            else:
-                op = float(op_bal) if op_bal is not None else 0.0
-                bal_map[lname] = op if is_pos is not False else -op
-                bs_names.append(lname)
-
-        if bs_names:
-            # Query net movements up to to_date in 1 single query
-            sql_mv = """
-            SELECT le.ledger_name,
-                   COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0) AS net_mv
-            FROM ledger_entries le
-            JOIN vouchers v ON le.voucher_id = v.voucher_id
-            WHERE le.company_id = :company_id
-              AND le.ledger_name = ANY(:ledger_names)
-              AND v.date <= :to_date
-              AND NOT (v.voucher_type = ANY(:excluded_types))
-            GROUP BY le.ledger_name;
-            """
-            rows = db.execute(text(sql_mv), {
-                "company_id": company_id,
-                "ledger_names": bs_names,
-                "to_date": to_date,
-                "excluded_types": EXCLUDED_VOUCHER_TYPES
-            }).fetchall()
-
-            for l_name, net_mv in rows:
-                if l_name in bal_map:
-                    bal_map[l_name] += float(net_mv)
-
-        return bal_map
+        return {
+            lname: self.get_ledger_balance(db, company_id, [lname], to_date, from_date)
+            for lname in ledger_names
+        }
 
 
     def get_ledger_movement(self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date, to_date: datetime.date) -> Dict[str, float]:

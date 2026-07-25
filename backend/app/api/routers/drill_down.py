@@ -368,7 +368,7 @@ def get_group_breakdown(
 
     # 5. Process direct child ledgers
     if direct_ledger_names:
-        direct_balances = analytics_service.get_batch_ledger_balances(db, company_id, direct_ledger_names, to_date)
+        direct_balances = analytics_service.get_batch_ledger_balances(db, company_id, direct_ledger_names, to_date, from_date)
         for lg in ledgers:
             if group_name == "Stock-in-Hand":
                 if is_integrated:
@@ -876,17 +876,15 @@ def get_cash_flow_breakdown(
         outflow = sum(ledger_flows.get(l, {}).get("outflow", 0.0) for l in sg_ledgers)
         net_flow = inflow - outflow
         
-        # Only add if there is some activity
-        if inflow != 0.0 or outflow != 0.0 or net_flow != 0.0:
-            results.append(
-                CashFlowBreakdownEntry(
-                    name=sg.name,
-                    is_group=True,
-                    inflow=inflow,
-                    outflow=outflow,
-                    net_flow=net_flow
-                )
+        results.append(
+            CashFlowBreakdownEntry(
+                name=sg.name,
+                is_group=True,
+                inflow=inflow,
+                outflow=outflow,
+                net_flow=net_flow
             )
+        )
 
     # 4. Process ledgers
     for l in ledgers:
@@ -895,16 +893,15 @@ def get_cash_flow_breakdown(
         outflow = flow["outflow"]
         net_flow = inflow - outflow
         
-        if inflow != 0.0 or outflow != 0.0 or net_flow != 0.0:
-            results.append(
-                CashFlowBreakdownEntry(
-                    name=l.name,
-                    is_group=False,
-                    inflow=inflow,
-                    outflow=outflow,
-                    net_flow=net_flow
-                )
+        results.append(
+            CashFlowBreakdownEntry(
+                name=l.name,
+                is_group=False,
+                inflow=inflow,
+                outflow=outflow,
+                net_flow=net_flow
             )
+        )
 
     results.sort(key=lambda x: x.name)
     return results

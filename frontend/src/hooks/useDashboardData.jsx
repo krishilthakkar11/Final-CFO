@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef, createContext, useContext } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import * as api from '../services/api';
 
 const DashboardContext = createContext(null);
@@ -53,7 +54,22 @@ export function shortMonth(yyyymm) {
   return months[parseInt(parts[1], 10) - 1] || yyyymm;
 }
 
+/**
+ * Helper to convert any string to a clean URL slug (e.g. "Current Assets" -> "current-assets")
+ */
+export function slugify(str) {
+  if (!str) return '';
+  return str
+    .toLowerCase()
+    .trim()
+    .replace(/&/g, 'and')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 export function DashboardProvider({ children }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+
   // Company state
   const [companies, setCompanies] = useState([]);
   const [isCompaniesLoading, setIsCompaniesLoading] = useState(true);
@@ -74,10 +90,40 @@ export function DashboardProvider({ children }) {
     }
   };
 
-  // Period state
-  const [fromDate, setFromDate] = useState('2025-04-01');
-  const [toDate, setToDate] = useState('2026-03-31');
-  const [activePreset, setActivePreset] = useState('FY 25-26');
+  // Period state - check query params first for fy (e.g. fy=25-26) or from/to
+  const urlFy = searchParams.get('fy');
+  const urlFrom = searchParams.get('from');
+  const urlTo = searchParams.get('to');
+
+  let initialFrom = '2025-04-01';
+  let initialTo = '2026-03-31';
+  let initialPreset = 'FY 25-26';
+
+  if (urlFy === '25-26' || urlFy === '2025-26') {
+    initialFrom = '2025-04-01';
+    initialTo = '2026-03-31';
+    initialPreset = 'FY 25-26';
+  } else if (urlFy === '24-25' || urlFy === '2024-25') {
+    initialFrom = '2024-04-01';
+    initialTo = '2025-03-31';
+    initialPreset = 'FY 24-25';
+  } else if (urlFy === '23-24' || urlFy === '2023-24') {
+    initialFrom = '2023-04-01';
+    initialTo = '2024-03-31';
+    initialPreset = 'FY 23-24';
+  } else if (urlFy === '22-23' || urlFy === '2022-23') {
+    initialFrom = '2022-04-01';
+    initialTo = '2023-03-31';
+    initialPreset = 'FY 22-23';
+  } else if (urlFrom && urlTo) {
+    initialFrom = urlFrom;
+    initialTo = urlTo;
+    initialPreset = 'Custom';
+  }
+
+  const [fromDate, setFromDate] = useState(initialFrom);
+  const [toDate, setToDate] = useState(initialTo);
+  const [activePreset, setActivePreset] = useState(initialPreset);
 
   // Comparison period state
   const [isCompareActive, setIsCompareActive] = useState(false);
@@ -102,18 +148,36 @@ export function DashboardProvider({ children }) {
   const [compareRatios, setCompareRatios] = useState(null);
   const [isCompareLoading, setIsCompareLoading] = useState(false);
 
-  // Load companies on mount
+  // Helper to match company by slug or ID
+  const matchCompanyBySlug = (data, searchParam) => {
+    if (!searchParam) return null;
+    const cleanSearch = slugify(searchParam);
+    return data.find((c) => 
+      c.company_id === searchParam || 
+      c.company_id.startsWith(searchParam) ||
+      slugify(c.name) === cleanSearch ||
+      slugify(c.name).includes(cleanSearch)
+    );
+  };
+
+  // Load companies on mount & apply company from URL query param if present
   useEffect(() => {
     setIsCompaniesLoading(true);
     api.fetchCompanies()
       .then((data) => {
         setCompanies(data);
         setIsCompaniesLoading(false);
+        const urlCompanyParam = searchParams.get('company');
+        const found = matchCompanyBySlug(data, urlCompanyParam);
+        if (found) {
+          setSelectedCompanyState(found);
+          return;
+        }
         const savedCompanyId = localStorage.getItem('selectedCompanyId');
         if (savedCompanyId) {
-          const found = data.find((c) => c.company_id === savedCompanyId);
-          if (found) {
-            setSelectedCompanyState(found);
+          const foundSaved = data.find((c) => c.company_id === savedCompanyId);
+          if (foundSaved) {
+            setSelectedCompanyState(foundSaved);
             return;
           }
         }
@@ -318,6 +382,27 @@ export function DashboardProvider({ children }) {
     setCompareToDate(to);
   }, []);
 
+  const buildContextUrl = useCallback((basePath, extraParams = {}) => {
+    const params = new URLSearchParams();
+    if (selectedCompany) {
+      params.set('company', slugify(selectedCompany.name));
+    }
+    if (activePreset && activePreset !== 'Custom') {
+      const fySlug = activePreset.replace('FY ', '').replace('20', '');
+      params.set('fy', fySlug.toLowerCase());
+    } else {
+      if (fromDate) params.set('from', fromDate);
+      if (toDate) params.set('to', toDate);
+    }
+    Object.entries(extraParams).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '') {
+        params.set(k, v);
+      }
+    });
+    const qs = params.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  }, [selectedCompany, activePreset, fromDate, toDate]);
+
   const value = {
     companies,
     selectedCompany,
@@ -354,6 +439,7 @@ export function DashboardProvider({ children }) {
     isCompareLoading,
     error,
     refresh: fetchAll,
+    buildContextUrl,
   };
 
   return (

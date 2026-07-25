@@ -80,7 +80,6 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
   };
 
   const handleItemClick = (item) => {
-    onClose();
     if (item.is_group) {
       onDrillGroup(item.name);
     } else {
@@ -103,9 +102,22 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
     };
   };
 
+  const sortActiveTop = (list, valKey = 'closing_balance') => {
+    if (!list) return [];
+    return [...list].sort((a, b) => {
+      const valA = Math.abs(a[valKey] !== undefined ? a[valKey] : (a.total_value || 0));
+      const valB = Math.abs(b[valKey] !== undefined ? b[valKey] : (b.total_value || 0));
+      const hasA = valA > 0 ? 1 : 0;
+      const hasB = valB > 0 ? 1 : 0;
+      if (hasA !== hasB) return hasB - hasA;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  };
+
   const renderSection = (section, isLiabilities = true) => {
     const isExpanded = !!expanded[section.name];
-    const hasChildren = section.entries.length > 0;
+    const sortedEntries = sortActiveTop(section.entries, 'closing_balance');
+    const hasChildren = sortedEntries.length > 0;
 
     // Find comparison matching section
     let compareSection = null;
@@ -125,15 +137,27 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
           className={`grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded cursor-pointer transition-colors duration-200 ${
             hasChildren ? 'hover:bg-[#f1f5f9]' : ''
           } text-[#0d253d]`}
-          onClick={() => hasChildren && toggleExpand(section.name)}
+          onClick={() => {
+            if (hasChildren) toggleExpand(section.name);
+            onDrillGroup(section.name);
+          }}
         >
           <span className={`${isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5`}>
             {hasChildren && (
-              <span className="text-xxs text-tally-muted transition-transform duration-100" style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}>
+              <span 
+                className="text-xxs text-tally-muted transition-transform duration-100 p-1 hover:text-indigo-600" 
+                style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  toggleExpand(section.name);
+                }}
+              >
                 ▶
               </span>
             )}
-            {section.name}
+            <span className="truncate hover:text-indigo-600 hover:underline" title={section.name}>
+              {section.name}
+            </span>
           </span>
           {isCompareActive ? (
             <>
@@ -151,7 +175,7 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
         {/* Sub-entries if expanded */}
         {isExpanded && (
           <div className="pl-6 border-l border-dashed border-[#e3e8ee] ml-3.5 my-1">
-            {section.entries.map((entry, eIdx) => {
+            {sortedEntries.map((entry, eIdx) => {
               let entryValB = 0;
               if (isCompareActive && compareSection) {
                 const match = compareSection.entries.find((e) => e.name === entry.name);
@@ -185,8 +209,8 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
   };
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] z-[200] flex justify-center overflow-y-auto" onClick={onClose}>
-      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-64px)] h-fit m-8 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+      <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}
         <div className="flex items-center justify-between mb-6 border-b border-[#e3e8ee] pb-4 select-none">
@@ -239,7 +263,7 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                 </div>
 
                 <div className="flex-1 px-4 py-3 flex flex-col gap-1 min-h-[300px]">
-                  {data.liabilities.map((section) => renderSection(section, true))}
+                  {sortActiveTop(data.liabilities, 'total_value').map((section) => renderSection(section, true))}
 
                   {/* Profit & Loss A/c row */}
                   <div>
@@ -354,7 +378,7 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                 </div>
 
                 <div className="flex-1 px-4 py-3 flex flex-col gap-1 min-h-[300px]">
-                  {data.assets.map((section) => renderSection(section, false))}
+                  {sortActiveTop(data.assets, 'total_value').map((section) => renderSection(section, false))}
                 </div>
 
                 {/* Assets Total */}

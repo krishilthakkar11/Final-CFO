@@ -53,7 +53,7 @@ function getVariance(valA, valB) {
   return { text: `${sign}${pct.toFixed(1)}%`, className };
 }
 
-export default function CashFlowDrillDownModal({ isOpen, onClose }) {
+export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, ledgerName, onDrillGroup, onDrillLedger }) {
   const { selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate } = useDashboard();
   
   // Navigation stack: starts with 'Group Cash Flow'
@@ -80,19 +80,57 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
   
   const [loading, setLoading] = useState(false);
 
-  // Reset states on open
+  // Sync route props (groupName / ledgerName) into modal view mode & state
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen || !selectedCompany) return;
+
+    if (ledgerName) {
+      // Level 4: Ledger Monthly Cash Flow Summary
+      setSelectedLedger(ledgerName);
+      setSelectedMonth(null);
+      setVouchers([]);
+      setViewMode('summary');
+      setLoading(true);
+
+      const fetches = [
+        api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, ledgerName, fromDate, toDate)
+      ];
+      if (isCompareActive && compareFromDate && compareToDate) {
+        fetches.push(
+          api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, ledgerName, compareFromDate, compareToDate)
+        );
+      }
+      Promise.all(fetches)
+        .then(([summaryData, compareSummaryData]) => {
+          setMonthlySummary(summaryData);
+          setCompareMonthlySummary(isCompareActive ? compareSummaryData : null);
+        })
+        .catch(() => {
+          setMonthlySummary(null);
+          setCompareMonthlySummary(null);
+        })
+        .finally(() => setLoading(false));
+
+    } else if (groupName && groupName !== 'Group Cash Flow') {
+      // Level 3: Group Cash Flow Breakdown
+      setNavStack(['Group Cash Flow', groupName]);
+      setSelectedLedger(null);
+      setMonthlySummary(null);
+      setCompareMonthlySummary(null);
+      setSelectedMonth(null);
+      setVouchers([]);
+      setViewMode('group');
+    } else {
+      // Level 2: Top-level Cash Flow List
       setNavStack(['Group Cash Flow']);
       setSelectedLedger(null);
       setMonthlySummary(null);
       setCompareMonthlySummary(null);
-      setCompareBreakdown([]);
       setSelectedMonth(null);
       setVouchers([]);
       setViewMode('group');
     }
-  }, [isOpen]);
+  }, [isOpen, groupName, ledgerName, selectedCompany, fromDate, toDate, compareFromDate, compareToDate, isCompareActive]);
 
   const currentGroup = navStack[navStack.length - 1];
 
@@ -134,33 +172,37 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
   // Handle click on items in Group Breakdown table
   const handleGroupItemClick = async (item) => {
     if (item.is_group) {
-      setNavStack([...navStack, item.name]);
+      if (onDrillGroup) {
+        onDrillGroup(item.name);
+      } else {
+        setNavStack((prev) => [...prev, item.name]);
+      }
     } else {
-      if (!selectedCompany) return;
-      setSelectedLedger(item.name);
-      setViewMode('summary');
-      setLoading(true);
-      try {
-        const fetches = [
-          api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, item.name, fromDate, toDate)
-        ];
-        if (isCompareActive && compareFromDate && compareToDate) {
-          fetches.push(
-            api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, item.name, compareFromDate, compareToDate)
-          );
-        }
-        const [summaryData, compareSummaryData] = await Promise.all(fetches);
-        setMonthlySummary(summaryData);
-        if (isCompareActive) {
-          setCompareMonthlySummary(compareSummaryData);
-        } else {
+      if (onDrillLedger) {
+        onDrillLedger(item.name);
+      } else {
+        if (!selectedCompany) return;
+        setSelectedLedger(item.name);
+        setViewMode('summary');
+        setLoading(true);
+        try {
+          const fetches = [
+            api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, item.name, fromDate, toDate)
+          ];
+          if (isCompareActive && compareFromDate && compareToDate) {
+            fetches.push(
+              api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, item.name, compareFromDate, compareToDate)
+            );
+          }
+          const [summaryData, compareSummaryData] = await Promise.all(fetches);
+          setMonthlySummary(summaryData);
+          setCompareMonthlySummary(isCompareActive ? compareSummaryData : null);
+        } catch {
+          setMonthlySummary(null);
           setCompareMonthlySummary(null);
+        } finally {
+          setLoading(false);
         }
-      } catch {
-        setMonthlySummary(null);
-        setCompareMonthlySummary(null);
-      } finally {
-        setLoading(false);
       }
     }
   };
@@ -168,6 +210,10 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
   // Handle click on month row in monthly summary table
   const handleMonthClick = async (monthEntry) => {
     if (!selectedCompany || !selectedLedger) return;
+    const fromDateStr = monthEntry.from_date || monthEntry.itemA?.from_date || monthEntry.itemB?.from_date;
+    const toDateStr = monthEntry.to_date || monthEntry.itemA?.to_date || monthEntry.itemB?.to_date;
+    if (!fromDateStr || !toDateStr) return;
+
     setSelectedMonth(monthEntry);
     setViewMode('vouchers');
     setLoading(true);
@@ -175,10 +221,10 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
       const data = await api.fetchLedgerVouchers(
         selectedCompany.company_id,
         selectedLedger,
-        monthEntry.from_date,
-        monthEntry.to_date
+        fromDateStr,
+        toDateStr
       );
-      setVouchers(data);
+      setVouchers(data || []);
     } catch {
       setVouchers([]);
     } finally {
@@ -328,6 +374,20 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
     }));
   }
 
+  // Smart sort alignedBreakdown:
+  // Active rows with non-zero transactions sit at the TOP
+  // Empty rows ($0.00) sit grouped at the BOTTOM
+  alignedBreakdown.sort((a, b) => {
+    const hasDataA = (Math.abs(a.inflowA) > 0 || Math.abs(a.outflowA) > 0 || Math.abs(a.netFlowA) > 0 || Math.abs(a.inflowB) > 0 || Math.abs(a.outflowB) > 0 || Math.abs(a.netFlowB) > 0) ? 1 : 0;
+    const hasDataB = (Math.abs(b.inflowA) > 0 || Math.abs(b.outflowA) > 0 || Math.abs(b.netFlowA) > 0 || Math.abs(b.inflowB) > 0 || Math.abs(b.outflowB) > 0 || Math.abs(b.netFlowB) > 0) ? 1 : 0;
+
+    if (hasDataA !== hasDataB) {
+      return hasDataB - hasDataA; // 1 (has data) comes before 0 (no data)
+    }
+
+    return a.name.localeCompare(b.name);
+  });
+
   // Custom SVG Bar Chart Calculation parameters
   let maxFlowVal = 10000;
   if (monthlySummary) {
@@ -341,8 +401,8 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 bg-[#f8fafc] z-[200] flex justify-center overflow-y-auto" onClick={onClose}>
-      <div className={`w-full ${isCompareActive ? 'max-w-[1600px]' : 'max-w-[1400px]'} bg-white min-h-[calc(100vh-64px)] h-fit m-8 rounded-lg border border-[#e3e8ee] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),_0_2px_4px_-1px_rgba(0,0,0,0.03)] py-6 px-8 flex flex-col`} onClick={(e) => e.stopPropagation()}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+      <div className={`w-full ${isCompareActive ? 'max-w-[1600px]' : 'max-w-[1400px]'} bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),_0_2px_4px_-1px_rgba(0,0,0,0.03)] py-6 px-8 flex flex-col`} onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}
         <div className="flex items-center justify-between mb-6 border-b border-[#e3e8ee] pb-4 select-none">
@@ -430,7 +490,7 @@ export default function CashFlowDrillDownModal({ isOpen, onClose }) {
                     <span className="inline-flex items-center text-xxs font-medium py-0.5 px-2 rounded-pill bg-[#e0f2fe] text-[#0369a1] select-none uppercase tracking-[0.1px]">{v.voucher_type}</span>
                   </td>
                   <td className="p-4 text-sm font-medium border-b border-[#e3e8ee] text-tally-slate max-w-[300px] overflow-hidden text-ellipsis whitespace-nowrap">
-                    {v.party_name || '—'}
+                    {v.particulars || v.party_name || '—'}
                   </td>
                   <td className="p-4 text-sm font-medium border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] text-tally-emerald">
                     {v.credit_amount > 0 ? formatTallyNumber(v.credit_amount) : ''}

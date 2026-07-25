@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { useDashboard, formatINR, formatDrCr, formatCrDr } from '../hooks/useDashboardData';
+import { useState, useCallback } from 'react';
+import { useNavigate, useLocation, useParams } from 'react-router-dom';
+import { useDashboard, slugify, formatINR, formatDrCr, formatCrDr } from '../hooks/useDashboardData';
 import MetricCard from '../components/MetricCard';
 import TrendChart from '../components/TrendChart';
 import CashFlowChart from '../components/CashFlowChart';
@@ -9,7 +10,103 @@ import ProfitLossModal from '../components/ProfitLossModal';
 import ReceivablesPerformanceModal from '../components/ReceivablesPerformanceModal';
 import BalanceSheetModal from '../components/BalanceSheetModal';
 
-export default function Overview() {
+const COMMON_GROUPS = [
+  '1 BHK Raw House (Including Shop)', 'ADVANCE FOR LAND (KOTAMBI)', 'ADv To Suppller', 'Abc Group Ca',
+  'Adavance Received  From Custmore', 'Adv For Land Sales 78 &79', 'Adv Received', 'Adv to Land Owner for Surey No.78&79',
+  'Adv to Supplier', 'Advamce to Suppliers', 'Advance From Custmore', 'Advance From Customer',
+  'Advance From Debtors', 'Advance From Exps', 'Advance From Other', "Advance From Suppier's & Exp",
+  "Advance From Supplier's", 'Advance I.T Tax & T.D.S', 'Advance I.T.Tax & T.D.S', 'Advance I.T.Tax & T.D.S.(F.Y.16-17)',
+  'Advance Member of Cancelation', 'Advance Receipt From Members', 'Advance Received From Custmore', 'Advance TO Suppliers',
+  'Advance for Supplier / Exp.', 'Advance to Exp', 'Advance to Suplier & Exp.', 'Advance to Supplier',
+  'Advance to Suppliers', 'Advance to Supplyers', 'Advetisement Expence', 'Aum Infra',
+  'Bank Accounts', 'Bank OD A/c', 'Branch / Divisions', 'CAR EXP',
+  'Cancel Member', 'Capital Account', 'Carting and Fright Exp.', 'Cash Credit A/C',
+  'Cash-in-Hand', 'Cash-in-hand', 'Cgst', 'Construction Income',
+  'Consumable Store Exp.', 'Cran Hire Charges', 'Current Assets', 'Current Liabilities',
+  'Deposit Received (Rental)', 'Deposits (Asset)', 'Direct Expenses', 'Direct Incomes',
+  'Dis Allouse Exp', 'Discount A/c', 'Dividend Income', 'Duplex',
+  'Duplex Members', 'Duties & Taxes', 'FD', 'FF SHOP',
+  'Fixed Assets', 'Flat Members', 'GF Shop', 'GOLD',
+  'GST', 'GST CONTROL A/C', 'GST CONTROL AC', 'GST CREDIT',
+  'GST CREDIT ACCOUNT', 'GST CREDIT LEDGER', 'GST Control', 'GST Control A/c',
+  'GST Credit  A/c', 'GST Credit Ledger', 'Gst Control Account', 'Indirect Expenses',
+  'Indirect Incomes', 'Insurance Expanses', 'Insurance Exps', 'Interest on Loan',
+  'Investments', 'Kotambi Assets Unit -II', 'LAND OWNER', 'Labour Expenses',
+  'Land Owner', 'Land Owner PUDA Block Survey No 225 Khata No 315', 'Land Owner PUDA Survey No.226 Khata No.210', 'Land Owner Puda Block Survey No.226 Khata No.210',
+  'Land Owner Puda Survey No 225 Khata No 315', 'Land Tatarpura', 'Loan and Advances', 'Loan and Advances (Manjalpur Survey No. 70 Saraswat',
+  'Loans & Advances (Asset)', 'Loans (Liability)', 'MEMBER RECEIPT AFTER COMPLITION', 'Manjalpur Land',
+  'Mediclaim', 'Misc. Expenses (ASSET)', 'Mobile', 'Office Buliding',
+  'Office Expenses', 'Omkara Planet', 'Plant & Machinery', 'Primary',
+  'Printing & Stationery Expanses', 'Provisions', 'Purchase Accounts', 'Rent Expanses',
+  'Rent Income', 'Rental (Deposit)', 'Rental Deposit', 'Repair & Maintanance',
+  'Reserves & Surplus', 'SALARY', 'SHOP Members', 'SUNDERY CREDITORS FOR EXPENSES',
+  'SUNDRY CR FOR SALARY', 'Salary A/c Unit - II', 'Sales A/c -  Kotambi Unit-II', 'Sales A/c -  Samlaya Unit-I',
+  'Sales Accounts', 'Samlaya Assets Unit - I', 'Sayajipura Land Omkara', 'Secured Loans',
+  'Share Capital', 'Software Expense', 'Staff Loan A/c', 'Staff Welfare Expanses',
+  'Stock-in-Hand', 'Stock-in-hand', 'Sundary Creditor for Labour', 'Sundary Creditors for House',
+  'Sundery Cr for Exp', 'Sundray Creditors For Salary', 'Sundray Creditors For Transport', 'Sundray Creditors for Exps',
+  'Sundray Creditors for Salary', 'Sundray Credtors For Exps', 'Sundry  Creditors for Exps', 'Sundry Cr For Labour',
+  'Sundry Cr For Land Block No .611', 'Sundry Cr For Land Block No .78 & 79', 'Sundry Cr For Member Cancel', 'Sundry Cr for Exp',
+  'Sundry Cr for Exps', 'Sundry Cr for Fees', 'Sundry Cr for Flat Member', 'Sundry Cr for Land',
+  'Sundry Cr for Land Bhayali', 'Sundry Cr for Land Khatamba  108', 'Sundry Cr for Land Manjalpur S No -70', 'Sundry Cr for Land Owner',
+  'Sundry Cr for Land Sayajipura (553 to 559 & 564)', 'Sundry Cr for Land Sayajipura 553 to 559 &564', 'Sundry Cr for Land Sayajipura 553 to 559 ,564', 'Sundry Cr for Land Timbi - POR-42',
+  'Sundry Cr for Land Vadadla 441/1& 441/2', 'Sundry Cr for Land Varnama B 1051', 'Sundry Cr for Land Zanzad Block No.1110', 'Sundry Cr for Omkara Land (D Mart)',
+  'Sundry Cr for Pro.Fees', 'Sundry Cr for Proffesional Fees', 'Sundry Cr for Salary', 'Sundry Cr for Salary Exps',
+  'Sundry Cr for Sayajipura Land (553 to 559,564)', 'Sundry Cr for Sayajipura Land 553 to 559 & 564', 'Sundry Cr for Transport', 'Sundry Cr for Wages',
+  'Sundry Cr for Wages & Salary', 'Sundry Cr. Exps', 'Sundry Cr. for Exp', 'Sundry Cr. for Exps',
+  'Sundry Cr. for Labour', 'Sundry Cr.for Exp', 'Sundry Creditor  for Land Varnama Block No 1051', 'Sundry Creditor Fo Land Vadu S.N. 242 Paiki',
+  'Sundry Creditor for Exp', 'Sundry Creditor for Halol Plot', 'Sundry Creditor for Labour', 'Sundry Creditor for Member',
+  'Sundry Creditor for Salary', 'Sundry Creditor for Sevasi Land', 'Sundry Creditor for Wages (Other)', 'Sundry Creditors',
+  'Sundry Creditors  for Proffesinal Fees', 'Sundry Creditors (Geet Reality)', 'Sundry Creditors For Exp', 'Sundry Creditors For Labour',
+  'Sundry Creditors For Labour Exp', 'Sundry Creditors For Land', 'Sundry Creditors For Land Pavelepur  Block No 31', 'Sundry Creditors For Land Tatarpura',
+  'Sundry Creditors For Land Varnama', 'Sundry Creditors For Land Varnama Block Up No 845', 'Sundry Creditors For Manjalpur  Land Plot .2 FP 159', 'Sundry Creditors For Manjalpur Plot-2 FP 159',
+  'Sundry Creditors For Salary', 'Sundry Creditors Land Owner', 'Sundry Creditors Land Varnama', 'Sundry Creditors for  Muzar Gamdi Land',
+  'Sundry Creditors for  Transport', 'Sundry Creditors for Advertisement', 'Sundry Creditors for Advertisment', 'Sundry Creditors for Bunglows Members',
+  'Sundry Creditors for Cement', 'Sundry Creditors for Exp', 'Sundry Creditors for Exps', 'Sundry Creditors for Fees',
+  'Sundry Creditors for Labour', 'Sundry Creditors for Land Owner', 'Sundry Creditors for Land Pavalepur', 'Sundry Creditors for Land Sangama',
+  'Sundry Creditors for Land Sherkhi Block No .77', 'Sundry Creditors for Land Sherkhi Block No 77', 'Sundry Creditors for Land Survey No.70 Manjalpur', 'Sundry Creditors for Land Tatarpura',
+  'Sundry Creditors for Material', 'Sundry Creditors for Materieal', 'Sundry Creditors for Member', 'Sundry Creditors for Members',
+  'Sundry Creditors for Mrg. Exp', 'Sundry Creditors for Muzar Gamdi Land', 'Sundry Creditors for Pavlepur Land', 'Sundry Creditors for Por Timbi Land',
+  'Sundry Creditors for Professional Fees', 'Sundry Creditors for Proffessional Fees', 'Sundry Creditors for Sagma 111 Paiki Land', 'Sundry Creditors for Sagma Land',
+  'Sundry Creditors for Salary', 'Sundry Creditors for Sangma Land', 'Sundry Creditors for Steel', 'Sundry Creditors for Still',
+  'Sundry Creditors for Thuvavi 1488', 'Sundry Creditors for Transport', 'Sundry Creditors for Varnama Land Surve No 845', 'Sundry Creditors for Wages',
+  'Sundry Creditors for Wages Exps', 'Sundry Creditors for Zanzad', 'Sundry Creditors for Zanzad Block No. 1113', 'Sundry Creditors of Labour',
+  'Sundry Creditorsfor Labour', 'Sundry Credtors for Transport', 'Sundry Debtors', 'Sundry Debtors For Omakara Sayajipura Dmart Land',
+  'Sundry Dr for Tatarpura Land', 'Supplier For Expense', 'Suspense A/c', 'T.D.S',
+  'T.D.S  2014-15', 'T.D.S.', 'TDS', 'TDS  Receiable',
+  'TDS & TCS (FY 2018-19)', 'TDS FY 2018-19', 'TDS FY 2019-20', 'TDS Payable',
+  'TDS Receiable', 'TOWER A', 'TOWER B', 'TOWER C',
+  'TOWER D', 'TOWER E', 'TOWER F', 'Tower A',
+  'Tower C', 'Tower-B', 'Unsecured Loans', 'VAT(Gujarat)',
+  'Wages'
+];
+
+function resolveGroupName(slugOrName) {
+  if (!slugOrName) return null;
+  let decoded = slugOrName;
+  try {
+    decoded = decodeURIComponent(slugOrName);
+  } catch {
+    decoded = slugOrName;
+  }
+  const found = COMMON_GROUPS.find(g => slugify(g) === slugify(decoded) || g.toLowerCase() === decoded.toLowerCase());
+  return found || decoded;
+}
+
+function resolveLedgerName(slugOrName) {
+  if (!slugOrName) return null;
+  try {
+    return decodeURIComponent(slugOrName);
+  } catch {
+    return slugOrName;
+  }
+}
+
+export default function Overview({ activeModal }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const params = useParams();
+
   const {
     trading,
     cashFlow,
@@ -24,14 +121,112 @@ export default function Overview() {
     compareCashFlow,
     compareAssetsLiab,
     compareRatios,
+    buildContextUrl,
   } = useDashboard();
 
-  const [drillGroup, setDrillGroup] = useState(null);
-  const [drillLedger, setDrillLedger] = useState(null);
-  const [isCashFlowOpen, setIsCashFlowOpen] = useState(false);
-  const [isPLOpen, setIsPLOpen] = useState(false);
-  const [isReceivablesOpen, setIsReceivablesOpen] = useState(false);
-  const [isBSOpen, setIsBSOpen] = useState(false);
+  // Smart Close Navigation Handler for Drilldown Modals
+  const handleDrilldownModalClose = useCallback(() => {
+    if (location.key !== 'default') {
+      navigate(-1);
+    } else {
+      if (location.pathname.startsWith('/cash-flow')) {
+        navigate(buildContextUrl('/cash-flow'));
+      } else if (location.pathname.startsWith('/profit-loss')) {
+        navigate(buildContextUrl('/profit-loss'));
+      } else if (location.pathname.startsWith('/balance-sheet')) {
+        navigate(buildContextUrl('/balance-sheet'));
+      } else if (location.pathname.startsWith('/receivables')) {
+        navigate(buildContextUrl('/receivables'));
+      } else {
+        navigate(buildContextUrl('/'));
+      }
+    }
+  }, [location.key, location.pathname, navigate, buildContextUrl]);
+
+  // Base Modal Close Handler (returns to main Overview dashboard)
+  const handleBaseModalClose = useCallback(() => {
+    if (location.key !== 'default') {
+      navigate(-1);
+    } else {
+      navigate(buildContextUrl('/'));
+    }
+  }, [location.key, navigate, buildContextUrl]);
+
+  // Decode URI params safely for group and ledger drilldowns
+  const cfGroup = activeModal === 'cf-group-drilldown' && params.groupSlug
+    ? resolveGroupName(params.groupSlug)
+    : null;
+
+  const cfLedger = activeModal === 'cf-ledger-drilldown' && params.ledgerSlug
+    ? resolveLedgerName(params.ledgerSlug)
+    : null;
+
+  const drillGroup = (activeModal === 'group-drilldown' || activeModal === 'pl-group-drilldown' || activeModal === 'bs-group-drilldown') && params.groupSlug 
+    ? resolveGroupName(params.groupSlug) 
+    : null;
+    
+  const drillLedger = (activeModal === 'ledger-drilldown' || activeModal === 'pl-ledger-drilldown' || activeModal === 'bs-ledger-drilldown' || activeModal === 'rec-ledger-drilldown') && params.ledgerSlug 
+    ? resolveLedgerName(params.ledgerSlug) 
+    : null;
+
+  const isCashFlowOpen = activeModal === 'cash-flow' || activeModal === 'cf-group-drilldown' || activeModal === 'cf-ledger-drilldown';
+  const isPLOpen = activeModal === 'profit-loss' || activeModal === 'pl-group-drilldown' || activeModal === 'pl-ledger-drilldown';
+  const isBSOpen = activeModal === 'balance-sheet' || activeModal === 'bs-group-drilldown' || activeModal === 'bs-ledger-drilldown';
+  const isReceivablesOpen = activeModal === 'receivables' || activeModal === 'rec-ledger-drilldown';
+
+  const handleDrillGroup = (groupName) => {
+    if (groupName) {
+      navigate(buildContextUrl(`/groups/${slugify(groupName)}`));
+    }
+  };
+
+  const handleDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/ledgers/${encodeURIComponent(ledgerName)}`));
+    }
+  };
+
+  const handleCFDrillGroup = (groupName) => {
+    if (groupName) {
+      navigate(buildContextUrl(`/cash-flow/groups/${slugify(groupName)}`));
+    }
+  };
+
+  const handleCFDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/cash-flow/ledgers/${encodeURIComponent(ledgerName)}`));
+    }
+  };
+
+  const handlePLDrillGroup = (groupName) => {
+    if (groupName) {
+      navigate(buildContextUrl(`/profit-loss/groups/${slugify(groupName)}`));
+    }
+  };
+
+  const handlePLDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/profit-loss/ledgers/${encodeURIComponent(ledgerName)}`));
+    }
+  };
+
+  const handleBSDrillGroup = (groupName) => {
+    if (groupName) {
+      navigate(buildContextUrl(`/balance-sheet/groups/${slugify(groupName)}`));
+    }
+  };
+
+  const handleBSDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/balance-sheet/ledgers/${encodeURIComponent(ledgerName)}`));
+    }
+  };
+
+  const handleRecDrillLedger = (ledgerName) => {
+    if (ledgerName) {
+      navigate(buildContextUrl(`/receivables/ledgers/${encodeURIComponent(ledgerName)}`));
+    }
+  };
 
   const getVarianceCell = (valA, valB) => {
     if (valB === 0 || valB === null || valB === undefined) {
@@ -68,6 +263,7 @@ export default function Overview() {
     }
 
     const varCell = getVarianceCell(valA, valB || 0);
+
     return {
       label,
       values: [
@@ -162,7 +358,6 @@ export default function Overview() {
 
   return (
     <>
-      {/* Centered Floating Glass Loading Badge */}
       {isRefreshing && (
         <div className="fixed inset-0 pointer-events-none z-[100] flex items-center justify-center">
           <div className="bg-[#0d253d]/90 text-white px-5 py-2.5 rounded-full shadow-2xl backdrop-blur-md flex items-center gap-3 border border-slate-700/50 animate-pulse">
@@ -173,9 +368,7 @@ export default function Overview() {
       )}
 
       <div className={`flex flex-col gap-6 transition-all duration-300 ${isRefreshing ? 'opacity-40 blur-[0.5px] pointer-events-none' : 'opacity-100'}`}>
-        {/* ============ ROW 1: Trend Charts ============ */}
         <div className={row12GridClass}>
-          {/* Sales Trend */}
           <MetricCard title="Sales Trend" dotColor="indigo">
             {isCompareActive && compareTrading && (
               <div className="mb-3 bg-slate-50 border border-slate-200/60 p-2.5 rounded-lg select-none">
@@ -202,7 +395,6 @@ export default function Overview() {
             </div>
           </MetricCard>
 
-          {/* Purchase Trend */}
           <MetricCard title="Purchase Trend" dotColor="ruby">
             {isCompareActive && compareTrading && (
               <div className="mb-3 bg-slate-50 border border-slate-200/60 p-2.5 rounded-lg select-none">
@@ -229,11 +421,10 @@ export default function Overview() {
             </div>
           </MetricCard>
 
-          {/* Cash In/Out Flow */}
-          <MetricCard title="Cash In/Out Flow" dotColor="success" onClick={() => setIsCashFlowOpen(true)}>
+          <MetricCard title="Cash In/Out Flow" dotColor="success" onHeaderClick={() => navigate(buildContextUrl('/cash-flow'))}>
             {isCompareActive ? (
               <div className="flex flex-col gap-2 py-1 select-none">
-                <table className="table-fixed w-full border-collapse">
+                <table className="table-fixed w-full border-collapse cursor-pointer" onClick={() => navigate(buildContextUrl('/cash-flow'))}>
                   <thead>
                     <tr>
                       <th className="text-xs font-normal text-tally-muted text-left pb-2 px-2 w-[35%] border-b border-[#cbd5e1]">Flow Type</th>
@@ -268,18 +459,20 @@ export default function Overview() {
                 </table>
               </div>
             ) : (
-              <CashFlowChart
-                inflow={cashFlow.inflow}
-                outflow={cashFlow.outflow}
-                net={cashFlow.net_flow}
-              />
+              <div className="cursor-pointer" onClick={() => navigate(buildContextUrl('/cash-flow'))}>
+                <CashFlowChart
+                  inflow={cashFlow.inflow}
+                  outflow={cashFlow.outflow}
+                  net={cashFlow.net_flow}
+                />
+              </div>
             )}
           </MetricCard>
 
-          {/* Trading Details */}
           <MetricCard
             title="Trading Details"
             dotColor="warning"
+            onHeaderClick={() => navigate(buildContextUrl('/profit-loss'))}
             columns={isCompareActive ? ['Particulars', 'Period A', 'Period B', 'Variance'] : ['Particulars', 'Amount']}
             rows={[
               getCompareRow('Net Profit/Loss', trading.net_profit, compareTrading?.net_profit, formatINR, 2, 'pl'),
@@ -289,41 +482,39 @@ export default function Overview() {
             ]}
             onRowClick={(row) => {
               if (row._action === 'pl') {
-                setIsPLOpen(true);
+                navigate(buildContextUrl('/profit-loss'));
               } else if (row._action === 'group') {
-                setDrillGroup(row._group);
+                handleDrillGroup(row._group);
               }
             }}
           />
         </div>
 
-        {/* ============ ROW 2: Balance Sheets ============ */}
         <div className={row12GridClass}>
-          {/* Assets / Liabilities */}
           <MetricCard
             title="Assets / Liabilities"
             dotColor="indigo"
+            onHeaderClick={() => navigate(buildContextUrl('/balance-sheet'))}
             columns={isCompareActive ? ['Type', 'Period A', 'Period B', 'Variance'] : ['Type', 'Closing Balance']}
             rows={[
               getCompareRow('Current Assets', assetsLiab.current_assets, compareAssetsLiab?.current_assets, formatDrCr, 2, null, 'Current Assets'),
               getCompareRow('Current Liabilities', assetsLiab.current_liabilities, compareAssetsLiab?.current_liabilities, formatCrDr, 2, null, 'Current Liabilities'),
             ]}
-            onRowClick={(row) => row._group && setDrillGroup(row._group)}
+            onRowClick={(row) => row._group && handleDrillGroup(row._group)}
           />
 
-          {/* Receivables / Payables */}
           <MetricCard
             title="Receivables / Payables"
             dotColor="success"
+            onHeaderClick={() => navigate(buildContextUrl('/receivables'))}
             columns={isCompareActive ? ['Account', 'Period A', 'Period B', 'Variance'] : ['Account', 'Closing Balance']}
             rows={[
               getCompareRow('Sundry Debtors', getDebtorsBalance(assetsLiab), getDebtorsBalance(compareAssetsLiab), formatDrCr, 2, null, 'Sundry Debtors'),
               getCompareRow('Sundry Creditors', getCreditorsBalance(assetsLiab), getCreditorsBalance(compareAssetsLiab), formatCrDr, 2, null, 'Sundry Creditors'),
             ]}
-            onRowClick={(row) => row._group && setDrillGroup(row._group)}
+            onRowClick={(row) => row._group && handleDrillGroup(row._group)}
           />
 
-          {/* Cash / Bank Accounts */}
           <MetricCard
             title="Cash / Bank Accounts"
             dotColor="success"
@@ -332,10 +523,9 @@ export default function Overview() {
               getCompareRow('Cash-in-Hand', assetsLiab.cash_in_hand, compareAssetsLiab?.cash_in_hand, formatDrCr, 2, null, 'Cash-in-Hand'),
               getCompareRow('Bank Accounts', assetsLiab.bank_accounts, compareAssetsLiab?.bank_accounts, formatDrCr, 2, null, 'Bank Accounts'),
             ]}
-            onRowClick={(row) => row._group && setDrillGroup(row._group)}
+            onRowClick={(row) => row._group && handleDrillGroup(row._group)}
           />
 
-          {/* Top Bank Accounts */}
           <MetricCard
             title="Top Bank Accounts"
             dotColor="indigo"
@@ -345,13 +535,11 @@ export default function Overview() {
                 ? { label: 'View bank ledgers for A →', values: ['', '', ''] }
                 : { label: 'View all bank ledgers →', value: '' }
             ]}
-            onRowClick={() => setDrillGroup('Bank Accounts')}
+            onRowClick={() => handleDrillGroup('Bank Accounts')}
           />
         </div>
 
-        {/* ============ ROW 3: Ratios & Metrics ============ */}
         <div className={row3GridClass}>
-          {/* Accounting Ratios */}
           <MetricCard
             title="Accounting Ratios"
             dotColor="indigo"
@@ -365,16 +553,15 @@ export default function Overview() {
             ] : []}
             onRowClick={(row) => {
               if (row._action === 'receivables') {
-                setIsReceivablesOpen(true);
+                navigate(buildContextUrl('/receivables'));
               } else if (row._action === 'balancesheet') {
-                setIsBSOpen(true);
+                navigate(buildContextUrl('/balance-sheet'));
               } else if (row._action === 'profitloss') {
-                setIsPLOpen(true);
+                navigate(buildContextUrl('/profit-loss'));
               }
             }}
           />
 
-          {/* Inventory Details */}
           <MetricCard
             title="Inventory Details"
             dotColor="warning"
@@ -386,7 +573,6 @@ export default function Overview() {
             ]}
           />
 
-          {/* Quick Metrics */}
           <MetricCard title="Quick Metrics" dotColor="success">
             <div className="flex gap-4 justify-between mt-2">
               <QuickMetric
@@ -436,44 +622,47 @@ export default function Overview() {
         </div>
       </div>
 
-      {/* General drill-down modal */}
+      {/* General drill-down modal (stacks over base modals) */}
       <DrillDownModal
         isOpen={drillGroup !== null || drillLedger !== null}
-        onClose={() => {
-          setDrillGroup(null);
-          setDrillLedger(null);
-        }}
+        onClose={handleDrilldownModalClose}
         groupName={drillGroup}
         ledgerName={drillLedger}
+        onDrillGroup={isBSOpen ? handleBSDrillGroup : (isPLOpen ? handlePLDrillGroup : handleDrillGroup)}
+        onDrillLedger={isBSOpen ? handleBSDrillLedger : (isPLOpen ? handlePLDrillLedger : handleDrillLedger)}
       />
 
       {/* Cash Flow Drill-Down Modal */}
       <CashFlowDrillDownModal
         isOpen={isCashFlowOpen}
-        onClose={() => setIsCashFlowOpen(false)}
+        onClose={handleBaseModalClose}
+        groupName={cfGroup}
+        ledgerName={cfLedger}
+        onDrillGroup={handleCFDrillGroup}
+        onDrillLedger={handleCFDrillLedger}
       />
 
       {/* Profit & Loss Statement Modal */}
       <ProfitLossModal
         isOpen={isPLOpen}
-        onClose={() => setIsPLOpen(false)}
-        onDrillGroup={(groupName) => setDrillGroup(groupName)}
-        onDrillLedger={(ledgerName) => setDrillLedger(ledgerName)}
+        onClose={handleBaseModalClose}
+        onDrillGroup={handlePLDrillGroup}
+        onDrillLedger={handlePLDrillLedger}
       />
 
       {/* Receivables Payment Performance Modal */}
       <ReceivablesPerformanceModal
         isOpen={isReceivablesOpen}
-        onClose={() => setIsReceivablesOpen(false)}
-        onDrillLedger={(ledgerName) => setDrillLedger(ledgerName)}
+        onClose={handleBaseModalClose}
+        onDrillLedger={handleRecDrillLedger}
       />
 
       {/* Balance Sheet Modal */}
       <BalanceSheetModal
         isOpen={isBSOpen}
-        onClose={() => setIsBSOpen(false)}
-        onDrillGroup={(groupName) => setDrillGroup(groupName)}
-        onDrillLedger={(ledgerName) => setDrillLedger(ledgerName)}
+        onClose={handleBaseModalClose}
+        onDrillGroup={handleBSDrillGroup}
+        onDrillLedger={handleBSDrillLedger}
       />
     </>
   );
