@@ -138,7 +138,16 @@ export function DashboardProvider({ children }) {
         api.fetchRatios(companyId, fromDate, toDate),
         api.fetchBalanceSheet(companyId, fromDate, toDate),
         api.fetchProfitLossBreakdown(companyId, fromDate, toDate),
+        // Pre-warm top dashboard card drilldowns so clicking them opens instantly (0ms)
+        api.fetchGroupBreakdown(companyId, 'Current Assets', fromDate, toDate),
+        api.fetchGroupBreakdown(companyId, 'Current Liabilities', fromDate, toDate),
+        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', fromDate, toDate),
+        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', fromDate, toDate),
+        api.fetchCashFlowBreakdown(companyId, null, fromDate, toDate),
+        api.fetchReceivablesPaymentPerformance(companyId, fromDate, toDate),
       ];
+
+      const pCount = primaryPromises.length;
 
       // Build comparison promises if comparison is active
       const comparisonPromises = isCompareActive ? [
@@ -146,6 +155,14 @@ export function DashboardProvider({ children }) {
         api.fetchCashFlow(companyId, compareFromDate, compareToDate),
         api.fetchAssetsLiabilities(companyId, compareFromDate, compareToDate),
         api.fetchRatios(companyId, compareFromDate, compareToDate),
+        api.fetchBalanceSheet(companyId, compareFromDate, compareToDate),
+        api.fetchProfitLossBreakdown(companyId, compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Current Assets', compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Current Liabilities', compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', compareFromDate, compareToDate),
+        api.fetchCashFlowBreakdown(companyId, null, compareFromDate, compareToDate),
+        api.fetchReceivablesPaymentPerformance(companyId, compareFromDate, compareToDate),
       ] : [];
 
       const results = await Promise.all([
@@ -165,11 +182,11 @@ export function DashboardProvider({ children }) {
       setTrends(trendData);
       setRatios(ratioData);
 
-      if (isCompareActive && results.length >= 11) {
-        setCompareTrading(results[7]);
-        setCompareCashFlow(results[8]);
-        setCompareAssetsLiab(results[9]);
-        setCompareRatios(results[10]);
+      if (isCompareActive && results.length >= pCount + 4) {
+        setCompareTrading(results[pCount]);
+        setCompareCashFlow(results[pCount + 1]);
+        setCompareAssetsLiab(results[pCount + 2]);
+        setCompareRatios(results[pCount + 3]);
       } else {
         setCompareTrading(null);
         setCompareCashFlow(null);
