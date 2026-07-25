@@ -3,6 +3,37 @@ const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 // Client-side in-memory cache map for SWR (Stale-While-Revalidate)
 const clientCache = new Map();
 
+// Hydrate clientCache from sessionStorage if available
+try {
+  const stored = sessionStorage.getItem('cfo_client_cache');
+  if (stored) {
+    const parsed = JSON.parse(stored);
+    const now = Date.now();
+    const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+    Object.entries(parsed).forEach(([url, entry]) => {
+      if (entry && entry.timestamp && (now - entry.timestamp < SIX_HOURS_MS)) {
+        clientCache.set(url, entry);
+      }
+    });
+  }
+} catch (e) {
+  // Ignore parsing or storage issues silently
+}
+
+function persistCache() {
+  try {
+    const cacheObj = {};
+    // Keep up to 100 recent entries to stay well within sessionStorage limit
+    const entries = Array.from(clientCache.entries()).slice(-100);
+    entries.forEach(([url, entry]) => {
+      cacheObj[url] = entry;
+    });
+    sessionStorage.setItem('cfo_client_cache', JSON.stringify(cacheObj));
+  } catch (e) {
+    // Ignore quota errors
+  }
+}
+
 /**
  * Generic fetch wrapper with error handling & SWR client caching.
  */
@@ -30,7 +61,10 @@ async function request(endpoint, params = {}, options = {}) {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data) clientCache.set(urlString, { data, timestamp: Date.now() });
+          if (data) {
+            clientCache.set(urlString, { data, timestamp: Date.now() });
+            persistCache();
+          }
         })
         .catch(() => {});
 
@@ -62,6 +96,7 @@ async function request(endpoint, params = {}, options = {}) {
   const data = await response.json();
   if (isGet && data) {
     clientCache.set(urlString, { data, timestamp: Date.now() });
+    persistCache();
   }
   return data;
 }

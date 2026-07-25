@@ -197,6 +197,36 @@ export function DashboardProvider({ children }) {
         setCompareAssetsLiab(null);
         setCompareRatios(null);
       }
+
+      // Idle pre-warm adjacent popular FY presets in background for instant period switching
+      setTimeout(() => {
+        const PRESET_DATES = [
+          { from: '2025-04-01', to: '2026-03-31' },
+          { from: '2024-04-01', to: '2025-03-31' },
+          { from: '2023-04-01', to: '2024-03-31' },
+        ];
+
+        PRESET_DATES.forEach((p) => {
+          if (p.from !== fromDate || p.to !== toDate) {
+            api.fetchTradingDetails(companyId, p.from, p.to);
+            api.fetchCashFlow(companyId, p.from, p.to);
+            api.fetchAssetsLiabilities(companyId, p.from, p.to);
+            api.fetchTrends(companyId, p.from, p.to);
+            api.fetchRatios(companyId, p.from, p.to);
+            api.fetchBalanceSheet(companyId, p.from, p.to);
+            api.fetchProfitLossBreakdown(companyId, p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Current Assets', p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Current Liabilities', p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Sundry Debtors', p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Sundry Creditors', p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', p.from, p.to);
+            api.fetchGroupBreakdown(companyId, 'Bank Accounts', p.from, p.to);
+            api.fetchCashFlowBreakdown(companyId, null, p.from, p.to);
+            api.fetchReceivablesPaymentPerformance(companyId, p.from, p.to);
+          }
+        });
+      }, 1500);
+
     } catch (err) {
       setError(err.message);
     } finally {
