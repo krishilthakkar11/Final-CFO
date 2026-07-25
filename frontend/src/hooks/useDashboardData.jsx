@@ -143,6 +143,8 @@ export function DashboardProvider({ children }) {
         api.fetchGroupBreakdown(companyId, 'Current Liabilities', fromDate, toDate),
         api.fetchGroupBreakdown(companyId, 'Sundry Debtors', fromDate, toDate),
         api.fetchGroupBreakdown(companyId, 'Sundry Creditors', fromDate, toDate),
+        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', fromDate, toDate),
+        api.fetchGroupBreakdown(companyId, 'Bank Accounts', fromDate, toDate),
         api.fetchCashFlowBreakdown(companyId, null, fromDate, toDate),
         api.fetchReceivablesPaymentPerformance(companyId, fromDate, toDate),
       ];
@@ -161,6 +163,8 @@ export function DashboardProvider({ children }) {
         api.fetchGroupBreakdown(companyId, 'Current Liabilities', compareFromDate, compareToDate),
         api.fetchGroupBreakdown(companyId, 'Sundry Debtors', compareFromDate, compareToDate),
         api.fetchGroupBreakdown(companyId, 'Sundry Creditors', compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', compareFromDate, compareToDate),
+        api.fetchGroupBreakdown(companyId, 'Bank Accounts', compareFromDate, compareToDate),
         api.fetchCashFlowBreakdown(companyId, null, compareFromDate, compareToDate),
         api.fetchReceivablesPaymentPerformance(companyId, compareFromDate, compareToDate),
       ] : [];
