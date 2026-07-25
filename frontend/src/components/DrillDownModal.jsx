@@ -294,7 +294,7 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
   }
 
   return (
-    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-50 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
       <div className="w-full max-w-[1600px] bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-lg py-6 px-8 flex flex-col" onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}

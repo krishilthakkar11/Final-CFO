@@ -152,12 +152,10 @@ export default function SelectCompany() {
       {/* Header bar (Logout option) */}
       <div className="flex items-center justify-between px-8 py-5 border-b border-slate-200/60 bg-white shadow-sm z-10">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-[#0d253d] rounded-lg flex items-center justify-center shadow-md shadow-slate-900/10">
-            <svg className="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2z" />
-            </svg>
+          <div className="w-9 h-9 bg-white rounded-lg p-1 border border-slate-200/90 shadow-md flex items-center justify-center overflow-hidden shrink-0">
+            <img src="/shree_siya_logo_white.jpg" alt="Shree Siya Logo" className="w-full h-full object-contain rounded" />
           </div>
-          <span className="text-base font-bold text-slate-800 tracking-[-0.3px]">CFO Lens V2</span>
+          <span className="text-base font-black text-[#0d253d] uppercase tracking-wider">Shree Siya</span>
         </div>
         <button
           onClick={handleLogout}

@@ -401,7 +401,7 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
   }
 
   return (
-    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-40 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
+    <div className="fixed top-0 left-[88px] right-0 bottom-0 bg-[#f8fafc] z-50 flex justify-center overflow-y-auto pt-16 pb-8" onClick={onClose}>
       <div className={`w-full ${isCompareActive ? 'max-w-[1600px]' : 'max-w-[1400px]'} bg-white min-h-[calc(100vh-120px)] h-fit mx-6 rounded-lg border border-[#e3e8ee] shadow-[0_4px_6px_-1px_rgba(0,0,0,0.05),_0_2px_4px_-1px_rgba(0,0,0,0.03)] py-6 px-8 flex flex-col`} onClick={(e) => e.stopPropagation()}>
         
         {/* Header Block */}

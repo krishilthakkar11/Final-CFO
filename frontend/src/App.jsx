@@ -48,6 +48,16 @@ function MainAppLayout() {
           <Routes>
             <Route path="/" element={<Overview />} />
             
+            {/* Admin Management Panel */}
+            <Route 
+              path="/admin" 
+              element={
+                <AdminRoute>
+                  <AdminPanel />
+                </AdminRoute>
+              } 
+            />
+            
             {/* Cash Flow Routes */}
             <Route path="/cash-flow" element={<Overview activeModal="cash-flow" />} />
             <Route path="/cash-flow/groups/:groupSlug" element={<Overview activeModal="cf-group-drilldown" />} />
@@ -93,16 +103,6 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
-          
-          {/* Admin management panel */}
-          <Route 
-            path="/admin" 
-            element={
-              <AdminRoute>
-                <AdminPanel />
-              </AdminRoute>
-            } 
-          />
           
           {/* Guarded application routes */}
           <Route

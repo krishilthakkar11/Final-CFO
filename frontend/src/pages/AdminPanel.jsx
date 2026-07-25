@@ -122,40 +122,33 @@ export default function AdminPanel() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] text-slate-800 flex flex-col font-sans select-none relative overflow-hidden">
-      {/* Background glow elements */}
-      <div className="absolute top-[-20%] right-[-20%] w-[50%] h-[50%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] left-[-20%] w-[50%] h-[50%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
-
-      {/* Header bar */}
-      <div className="flex items-center justify-between px-8 py-5 border-b border-slate-200 bg-white shadow-sm z-10">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate('/')}
-            className="p-2 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 transition-all cursor-pointer flex items-center justify-center text-slate-500 hover:text-slate-800"
-          >
+    <div className="space-y-6 select-none max-w-[1600px] w-full mx-auto">
+      {/* Admin Page Banner */}
+      <div className="flex items-center justify-between bg-white border border-slate-200/80 rounded-2xl p-5 shadow-sm">
+        <div className="flex items-center gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-[#0d253d] text-white flex items-center justify-center shadow-md shadow-slate-900/10 shrink-0">
             <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
             </svg>
-          </button>
+          </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-800 tracking-[-0.5px]">Admin Security Console</h1>
-            <p className="text-xs text-slate-500">Manage user accounts and client company permissions</p>
+            <h1 className="text-xl font-extrabold text-[#0d253d] tracking-tight uppercase">Admin Security Console</h1>
+            <p className="text-xs font-medium text-slate-500">Manage user accounts and client company permissions</p>
           </div>
         </div>
-        <div className="text-sm font-medium text-slate-600 bg-slate-50 px-4 py-2 border border-slate-200 rounded-xl flex items-center gap-2">
+        <div className="text-xs font-semibold text-slate-600 bg-slate-50 px-3.5 py-2 border border-slate-200/90 rounded-xl flex items-center gap-2 shadow-xs">
           <span>Logged in as:</span>
-          <span className="text-[#0d253d] font-bold">{currentUser?.username}</span>
+          <span className="text-[#0d253d] font-black">{currentUser?.username}</span>
           {currentUser?.is_super_admin && (
-            <span className="text-[9px] bg-rose-100 text-rose-700 px-1.5 py-0.5 rounded font-bold uppercase tracking-wide">
+            <span className="text-[9px] bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-black uppercase tracking-wider">
               Main Admin
             </span>
           )}
         </div>
       </div>
 
-      {/* Content wrapper */}
-      <div className="flex-1 p-8 grid grid-cols-1 lg:grid-cols-3 gap-8 z-10 max-w-[1400px] w-full mx-auto overflow-y-auto">
+      {/* Main Content Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         
         {/* Column 1: Users List & Management */}
         <div className="flex flex-col gap-8 lg:col-span-2">
