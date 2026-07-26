@@ -833,7 +833,7 @@ class TallyParser:
                     voucher.reference_number = reference_number
                     voucher.party_ledger_name = party_ledger_name
                     voucher.narration = narration
-                    voucher.tally_fields = xml_to_dict(node)
+                    voucher.tally_fields = None
                     
                     # Cascade delete children
                     db.query(LedgerEntry).filter(LedgerEntry.voucher_id == voucher.voucher_id).delete()
@@ -848,7 +848,7 @@ class TallyParser:
                         party_ledger_name=party_ledger_name,
                         narration=narration,
                         tally_guid=tally_guid,
-                        tally_fields=xml_to_dict(node)
+                        tally_fields=None
                     )
                     db.add(voucher)
                     db.flush()
@@ -882,7 +882,7 @@ class TallyParser:
                         ledger_name=ledger_name,
                         amount=abs(amount_val),
                         is_debit=is_debit,
-                        tally_fields=xml_to_dict(le_node)
+                        tally_fields=None
                     ))
                 
                 # Parse Stock Entries
@@ -927,7 +927,7 @@ class TallyParser:
                         rate=rate,
                         amount=amount_val,
                         uom=uom,
-                        tally_fields=xml_to_dict(s_node)
+                        tally_fields=None
                     ))
                 
                 count += 1
