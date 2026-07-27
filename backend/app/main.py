@@ -38,7 +38,14 @@ app.include_router(users_router, prefix="/api/v1/users", tags=["users"])
 app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"])
 app.include_router(drill_down_router, prefix="/api/v1/drill-down", tags=["drill-down"])
 
+from app.services.analytics_precompute import trigger_startup_precompute
+
+@app.on_event("startup")
+def on_startup():
+    trigger_startup_precompute()
+
 @app.get("/health")
+
 def health_check():
     return {"status": "healthy", "service": "cfo-lens-backend"}
 

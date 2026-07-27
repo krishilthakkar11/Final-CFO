@@ -22,6 +22,7 @@ async function request(endpoint, params = {}, options = {}) {
   if (isGet && clientCache.has(urlString)) {
     const cachedEntry = clientCache.get(urlString);
     if (Date.now() - cachedEntry.timestamp < SIX_HOURS_MS) {
+      console.log(`⚡ [0ms INSTANT CLIENT CACHE HIT] ${endpoint} served at: ${new Date().toLocaleTimeString()}.${new Date().getMilliseconds()}ms`);
       // Trigger silent background revalidation
       fetch(urlString, {
         ...options,
@@ -37,6 +38,7 @@ async function request(endpoint, params = {}, options = {}) {
       return cachedEntry.data;
     }
   }
+
 
   const fetchOptions = {
     ...options,
@@ -107,6 +109,48 @@ export function fetchRatios(companyId, fromDate, toDate) {
     to_date: toDate,
   });
 }
+
+export function primeClientCache(endpoint, params, data) {
+  if (!data) return;
+  const url = new URL(`${BASE_URL}${endpoint}`);
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== null) {
+      url.searchParams.append(key, value);
+    }
+  });
+  clientCache.set(url.toString(), { data, timestamp: Date.now() });
+}
+
+export async function fetchWorkspaceWarmup(companyId, fromDate, toDate) {
+  const data = await request('/analytics/workspace-warmup', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+
+  if (data) {
+    primeClientCache('/analytics/trading', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.trading);
+    primeClientCache('/analytics/cash-flow', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.cash_flow);
+    primeClientCache('/analytics/assets-liabilities', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.assets_liabilities);
+    primeClientCache('/analytics/sales-purchase-trends', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.trends);
+    primeClientCache('/analytics/ratios', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.ratios);
+
+    primeClientCache('/drill-down/balance-sheet', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.balance_sheet);
+    primeClientCache('/drill-down/profit-loss', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.profit_loss);
+
+    if (data.group_breakdowns) {
+      Object.entries(data.group_breakdowns).forEach(([groupName, groupData]) => {
+        primeClientCache('/drill-down/group-breakdown', { company_id: companyId, group_name: groupName, from_date: fromDate, to_date: toDate }, groupData);
+      });
+    }
+
+    primeClientCache('/drill-down/cash-flow-breakdown', { company_id: companyId, group_name: null, from_date: fromDate, to_date: toDate }, data.cash_flow_breakdown);
+    primeClientCache('/drill-down/receivables-payment-performance', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.receivables_performance);
+  }
+
+  return data;
+}
+
 
 // --- Drill-Down Endpoints ---
 
@@ -212,6 +256,30 @@ export function fetchProfitLossBreakdown(companyId, fromDate, toDate) {
     to_date: toDate,
   });
 }
+
+export async function fetchPrewarmDrilldowns(companyId, fromDate, toDate) {
+  const data = await request('/drill-down/prewarm', {
+    company_id: companyId,
+    from_date: fromDate,
+    to_date: toDate,
+  });
+
+  if (data) {
+    primeClientCache('/drill-down/balance-sheet', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.balance_sheet);
+    primeClientCache('/drill-down/profit-loss-breakdown', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.profit_loss);
+
+    if (data.group_breakdowns) {
+      Object.entries(data.group_breakdowns).forEach(([groupName, groupData]) => {
+        primeClientCache('/drill-down/group-breakdown', { company_id: companyId, group_name: groupName, from_date: fromDate, to_date: toDate }, groupData);
+      });
+    }
+
+    primeClientCache('/drill-down/cash-flow-breakdown', { company_id: companyId, group_name: null, from_date: fromDate, to_date: toDate }, data.cash_flow_breakdown);
+  }
+
+  return data;
+}
+
 
 export function login(username, password) {
   return request('/auth/login', {}, {

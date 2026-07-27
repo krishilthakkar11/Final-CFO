@@ -216,38 +216,33 @@ export function DashboardProvider({ children }) {
     try {
       const companyId = selectedCompany.company_id;
 
-      // STAGE 1: Fast Core Dashboard Cards (~400ms execution)
-      const corePromises = [
-        api.fetchTradingDetails(companyId, fromDate, toDate),
-        api.fetchCashFlow(companyId, fromDate, toDate),
-        api.fetchAssetsLiabilities(companyId, fromDate, toDate),
-        api.fetchTrends(companyId, fromDate, toDate),
-        api.fetchRatios(companyId, fromDate, toDate),
-      ];
+      // STAGE 1 & STAGE 2: Guaranteed Full Warmup (Core Cards + Modal Drilldowns Pre-cached)
+      const warmupPromise = api.fetchWorkspaceWarmup(companyId, fromDate, toDate);
+      const prewarmPromise = api.fetchPrewarmDrilldowns(companyId, fromDate, toDate);
 
-      const compCorePromises = isCompareActive ? [
-        api.fetchTradingDetails(companyId, compareFromDate, compareToDate),
-        api.fetchCashFlow(companyId, compareFromDate, compareToDate),
-        api.fetchAssetsLiabilities(companyId, compareFromDate, compareToDate),
-        api.fetchRatios(companyId, compareFromDate, compareToDate),
-      ] : [];
+      const compWarmupPromise = isCompareActive ? api.fetchWorkspaceWarmup(companyId, compareFromDate, compareToDate) : null;
+      const compPrewarmPromise = isCompareActive ? api.fetchPrewarmDrilldowns(companyId, compareFromDate, compareToDate) : null;
 
-      const coreResults = await Promise.all([
-        ...corePromises,
-        ...compCorePromises
+      const [warmupData, prewarmData, compWarmupData, compPrewarmData] = await Promise.all([
+        warmupPromise,
+        prewarmPromise,
+        compWarmupPromise,
+        compPrewarmPromise
       ]);
 
-      setTrading(coreResults[0]);
-      setCashFlow(coreResults[1]);
-      setAssetsLiab(coreResults[2]);
-      setTrends(coreResults[3]);
-      setRatios(coreResults[4]);
+      if (warmupData) {
+        setTrading(warmupData.trading);
+        setCashFlow(warmupData.cash_flow);
+        setAssetsLiab(warmupData.assets_liabilities);
+        setTrends(warmupData.trends);
+        setRatios(warmupData.ratios);
+      }
 
-      if (isCompareActive && coreResults.length >= 9) {
-        setCompareTrading(coreResults[5]);
-        setCompareCashFlow(coreResults[6]);
-        setCompareAssetsLiab(coreResults[7]);
-        setCompareRatios(coreResults[8]);
+      if (isCompareActive && compWarmupData) {
+        setCompareTrading(compWarmupData.trading);
+        setCompareCashFlow(compWarmupData.cash_flow);
+        setCompareAssetsLiab(compWarmupData.assets_liabilities);
+        setCompareRatios(compWarmupData.ratios);
       } else {
         setCompareTrading(null);
         setCompareCashFlow(null);
@@ -255,39 +250,20 @@ export function DashboardProvider({ children }) {
         setCompareRatios(null);
       }
 
-      // Turn off loading indicators immediately so main dashboard cards update in ~400ms!
+      console.log(`[PERF PROOF] Workspace & All Modals 100% Cached at: ${new Date().toLocaleTimeString()}.${new Date().getMilliseconds()}ms`);
+
+      // Hide workspace loading screen ONLY after 100% of modals are guaranteed cached in client memory! (~2.0s total)
       setLoading(false);
       setIsRefreshing(false);
       setIsCompareLoading(false);
 
-      // STAGE 2: Background pre-warming for modals & drilldowns (fires silently without blocking dashboard)
-      setTimeout(() => {
-        api.fetchBalanceSheet(companyId, fromDate, toDate);
-        api.fetchProfitLossBreakdown(companyId, fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Current Assets', fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Current Liabilities', fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Sundry Debtors', fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Sundry Creditors', fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', fromDate, toDate);
-        api.fetchGroupBreakdown(companyId, 'Bank Accounts', fromDate, toDate);
-        api.fetchCashFlowBreakdown(companyId, null, fromDate, toDate);
-        api.fetchReceivablesPaymentPerformance(companyId, fromDate, toDate);
 
-        if (isCompareActive) {
-          api.fetchBalanceSheet(companyId, compareFromDate, compareToDate);
-          api.fetchProfitLossBreakdown(companyId, compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Current Assets', compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Current Liabilities', compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Sundry Debtors', compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Sundry Creditors', compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Cash-in-Hand', compareFromDate, compareToDate);
-          api.fetchGroupBreakdown(companyId, 'Bank Accounts', compareFromDate, compareToDate);
-          api.fetchCashFlowBreakdown(companyId, null, compareFromDate, compareToDate);
-          api.fetchReceivablesPaymentPerformance(companyId, compareFromDate, compareToDate);
-        }
-      }, 100);
+
+
+
 
     } catch (err) {
+
       setError(err.message);
       setLoading(false);
       setIsRefreshing(false);

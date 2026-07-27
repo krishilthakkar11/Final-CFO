@@ -45,6 +45,12 @@ class AnalyticsService:
         if not ledger_names:
             return 0.0
 
+        if isinstance(to_date, str):
+            to_date = datetime.datetime.strptime(to_date, "%Y-%m-%d").date()
+        if isinstance(from_date, str):
+            from_date = datetime.datetime.strptime(from_date, "%Y-%m-%d").date()
+
+
         # Query ledgers to separate Stock-in-Hand from regular ledgers
         ledgers = db.execute(
             text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
@@ -204,15 +210,56 @@ class AnalyticsService:
     def get_batch_ledger_balances(self, db: Session, company_id: str, ledger_names: List[str], to_date: datetime.date, from_date: datetime.date | None = None) -> Dict[str, float]:
         """
         Calculates net closing balances for a list of ledgers up to to_date.
-        Returns a dictionary {ledger_name: closing_balance}.
+        Uses single-pass batch SQL GROUP BY to eliminate N+1 queries.
         """
         if not ledger_names:
             return {}
 
-        return {
-            lname: self.get_ledger_balance(db, company_id, [lname], to_date, from_date)
-            for lname in ledger_names
-        }
+        if len(ledger_names) <= 5:
+            return {
+                lname: self.get_ledger_balance(db, company_id, [lname], to_date, from_date)
+                for lname in ledger_names
+            }
+
+        if isinstance(to_date, str):
+            to_date = datetime.datetime.strptime(to_date, "%Y-%m-%d").date()
+        if isinstance(from_date, str) and from_date:
+            from_date = datetime.datetime.strptime(from_date, "%Y-%m-%d").date()
+
+        # 1. Query all requested ledgers in 1 query
+        ledgers = db.execute(
+            text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
+            {"company_id": company_id, "ledger_names": ledger_names}
+        ).fetchall()
+
+        # 2. Fetch all movements up to to_date grouped by ledger_name in ONE batch SQL query
+        movements_sql = """
+        SELECT le.ledger_name,
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) as dr_sum,
+               COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) as cr_sum
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id
+          AND le.ledger_name = ANY(:ledger_names)
+          AND v.date <= :to_date
+          AND v.voucher_type NOT IN ('Receipt Note', 'Delivery Note', 'Stock Journal', 'Physical Stock', 'Purchase Order', 'Sales Order', 'Job Work In Order', 'Job Work Out Order', 'Material In', 'Material Out', 'Rejections In', 'Rejections Out')
+        GROUP BY le.ledger_name
+        """
+        mov_rows = db.execute(text(movements_sql), {"company_id": company_id, "ledger_names": ledger_names, "to_date": to_date}).fetchall()
+        mov_dict = {r[0]: (float(r[1]), float(r[2])) for r in mov_rows}
+
+        results = {}
+        for l in ledgers:
+            lname, lgroup, op_bal, is_deemed, tally_fields = l
+            op_val = float(op_bal) if op_bal is not None else 0.0
+            base = op_val if is_deemed else -op_val
+
+            dr, cr = mov_dict.get(lname, (0.0, 0.0))
+            closing = base + dr - cr
+            results[lname] = closing
+
+        return results
+
 
 
     def get_ledger_movement(self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date, to_date: datetime.date) -> Dict[str, float]:
@@ -723,13 +770,25 @@ class AnalyticsService:
             for r in result
         ]
 
-    def get_accounting_ratios(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> Dict[str, Any]:
+    def get_accounting_ratios(
+        self,
+        db: Session,
+        company_id: str,
+        from_date: datetime.date,
+        to_date: datetime.date,
+        trading: Dict[str, Any] | None = None,
+        assets_liab: Dict[str, float] | None = None
+    ) -> Dict[str, Any]:
         """
         Calculates Key Financial Ratios.
+        Optionally reuses pre-calculated trading and assets_liab dicts to eliminate duplicate DB queries.
         """
-        trading = self.get_trading_details(db, company_id, from_date, to_date)
-        assets_liab = self.get_assets_liabilities(db, company_id, to_date, from_date)
+        if trading is None:
+            trading = self.get_trading_details(db, company_id, from_date, to_date)
+        if assets_liab is None:
+            assets_liab = self.get_assets_liabilities(db, company_id, to_date, from_date)
         closing_stock = trading["closing_stock"]
+
 
         # 1. Current Ratio = Current Assets (including Stock-in-Hand) / Current Liabilities
         ca = assets_liab["current_assets"]
@@ -794,4 +853,158 @@ class AnalyticsService:
             "receivable_days": round(receivable_days, 2)
         }
 
+    def get_multi_group_breakdown_batch(
+        self,
+        db: Session,
+        company_id: str,
+        group_names: List[str],
+        to_date: datetime.date,
+        from_date: datetime.date
+    ) -> Dict[str, List[Any]]:
+        """
+        Calculates group breakdowns for multiple parent groups in ONE single-pass SQL batch query.
+        Eliminates N+1 sequential CTE queries for Balance Sheet, P&L, and Top Groups.
+        """
+        if not group_names:
+            return {}
+
+        if isinstance(to_date, str):
+            to_date = datetime.datetime.strptime(to_date, "%Y-%m-%d").date()
+        if isinstance(from_date, str) and from_date:
+            from_date = datetime.datetime.strptime(from_date, "%Y-%m-%d").date()
+
+        # 1. Fetch all direct child subgroups and child ledgers for all requested parent groups in 1 query
+        sql_children = """
+        SELECT LOWER(g.parent_name) AS parent_group, g.name AS child_name, TRUE AS is_group
+        FROM groups g
+        WHERE g.company_id = :company_id AND LOWER(g.parent_name) = ANY(:group_names_lower) AND g.is_deleted = FALSE
+        UNION ALL
+        SELECT LOWER(l.group_name) AS parent_group, l.name AS child_name, FALSE AS is_group
+        FROM ledgers l
+        WHERE l.company_id = :company_id AND LOWER(l.group_name) = ANY(:group_names_lower) AND l.is_deleted = FALSE;
+        """
+        rows = db.execute(text(sql_children), {
+            "company_id": company_id,
+            "group_names_lower": [g.lower() for g in group_names]
+        }).fetchall()
+
+        parent_map = {g.lower(): [] for g in group_names}
+        subgroup_set = set()
+        direct_ledger_set = set()
+
+        for parent_g, child_n, is_g in rows:
+            if parent_g in parent_map:
+                parent_map[parent_g].append((child_n, is_g))
+                if is_g:
+                    subgroup_set.add(child_n)
+                else:
+                    direct_ledger_set.add(child_n)
+
+        # 2. Batch map all subgroup names to their child ledgers recursively in 1 CTE query
+        sg_ledger_map = {sg: set() for sg in subgroup_set}
+        if subgroup_set:
+            sql_sg_map = """
+            WITH RECURSIVE cat_tree AS (
+                SELECT name AS root_sg, name AS group_name
+                FROM groups
+                WHERE company_id = :company_id AND name = ANY(:sg_names) AND is_deleted = FALSE
+                UNION ALL
+                SELECT ct.root_sg, g.name AS group_name
+                FROM groups g
+                JOIN cat_tree ct ON LOWER(g.parent_name) = LOWER(ct.group_name)
+                WHERE g.company_id = :company_id AND g.is_deleted = FALSE
+            )
+            SELECT ct.root_sg, l.name
+            FROM ledgers l
+            JOIN cat_tree ct ON LOWER(l.group_name) = LOWER(ct.group_name)
+            WHERE l.company_id = :company_id AND l.is_deleted = FALSE;
+            """
+            rows_sg = db.execute(text(sql_sg_map), {
+                "company_id": company_id,
+                "sg_names": list(subgroup_set)
+            }).fetchall()
+            for root_sg, l_name in rows_sg:
+                if root_sg in sg_ledger_map:
+                    sg_ledger_map[root_sg].add(l_name)
+
+        all_needed_ledgers = set(direct_ledger_set)
+        for sg_leds in sg_ledger_map.values():
+            all_needed_ledgers.update(sg_leds)
+
+        # 3. Batch query movements & closing balances for all needed ledgers in 1 SQL query
+        mv_map = {}
+        closing_map = {}
+        if all_needed_ledgers:
+            ledger_list = list(all_needed_ledgers)
+            closing_map = self.get_batch_ledger_balances(db, company_id, ledger_list, to_date, from_date)
+
+            sql_mv = """
+            SELECT le.ledger_name,
+                   COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+                   COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+            FROM ledger_entries le
+            JOIN vouchers v ON le.voucher_id = v.voucher_id
+            WHERE le.company_id = :company_id 
+              AND le.ledger_name = ANY(:ledger_names)
+              AND v.date >= :from_date AND v.date <= :to_date
+              AND NOT (v.voucher_type = ANY(:excluded_types))
+            GROUP BY le.ledger_name
+            """
+            rows_mv = db.execute(text(sql_mv), {
+                "company_id": company_id,
+                "ledger_names": ledger_list,
+                "from_date": from_date,
+                "to_date": to_date,
+                "excluded_types": EXCLUDED_VOUCHER_TYPES
+            }).fetchall()
+            mv_map = {r[0]: (float(r[1]), float(r[2])) for r in rows_mv}
+
+        # 4. Construct response entries for each parent group
+        from app.api.routers.drill_down import LedgerBreakdownEntry
+        results = {}
+
+        for orig_g in group_names:
+            p_key = orig_g.lower()
+            children = parent_map.get(p_key, [])
+            group_entries = []
+
+            for child_n, is_g in children:
+                if is_g:
+                    sub_leds = list(sg_ledger_map.get(child_n, []))
+                    net_tx = 0.0
+                    closing_bal = 0.0
+                    for l_n in sub_leds:
+                        deb, cred = mv_map.get(l_n, (0.0, 0.0))
+                        net_tx += (deb - cred)
+                        closing_bal += closing_map.get(l_n, 0.0)
+
+                    group_entries.append(
+                        LedgerBreakdownEntry(
+                            ledger_name=child_n,
+                            group_name=orig_g,
+                            is_group=True,
+                            net_transactions=net_tx,
+                            closing_balance=closing_bal
+                        )
+                    )
+                else:
+                    deb, cred = mv_map.get(child_n, (0.0, 0.0))
+                    net_tx = deb - cred
+                    closing_bal = closing_map.get(child_n, 0.0)
+                    group_entries.append(
+                        LedgerBreakdownEntry(
+                            ledger_name=child_n,
+                            group_name=orig_g,
+                            is_group=False,
+                            net_transactions=net_tx,
+                            closing_balance=closing_bal
+                        )
+                    )
+
+            results[orig_g] = group_entries
+
+        return results
+
+
 analytics_service = AnalyticsService()
+

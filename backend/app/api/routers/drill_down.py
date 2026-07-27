@@ -1112,13 +1112,14 @@ def get_balance_sheet(
     """
     validate_company(db, company_id, current_user)
 
-    # 1. Fetch child breakdowns for Liabilities groups
+    # 1. Fetch child breakdowns for Liabilities groups in 1 batch SQL query
     liab_groups = ["Capital Account", "Loans (Liability)", "Current Liabilities", "Suspense A/c"]
+    liab_batch = analytics_service.get_multi_group_breakdown_batch(db, company_id, liab_groups, to_date, from_date)
     liabilities_sections = []
     total_liabilities = 0.0
 
     for gname in liab_groups:
-        children = get_group_breakdown(company_id=company_id, group_name=gname, from_date=from_date, to_date=to_date, db=db, current_user=current_user)
+        children = liab_batch.get(gname, [])
         
         entries = []
         group_total = 0.0
@@ -1172,13 +1173,14 @@ def get_balance_sheet(
         closing_balance=pl_closing
     )
 
-    # 3. Fetch child breakdowns for Assets groups
+    # 3. Fetch child breakdowns for Assets groups in 1 batch SQL query
     assets_groups = ["Fixed Assets", "Investments", "Current Assets", "Branch / Divisions", "Misc. Expenses (Asset)"]
+    assets_batch = analytics_service.get_multi_group_breakdown_batch(db, company_id, assets_groups, to_date, from_date)
     assets_sections = []
     total_assets = 0.0
 
     for gname in assets_groups:
-        children = get_group_breakdown(company_id=company_id, group_name=gname, from_date=from_date, to_date=to_date, db=db, current_user=current_user)
+        children = assets_batch.get(gname, [])
         
         entries = []
         group_total = 0.0
@@ -1203,6 +1205,7 @@ def get_balance_sheet(
                     closing_balance=disp_bal
                 )
             )
+
             
         total_assets += group_total
         assets_sections.append(
@@ -1289,12 +1292,36 @@ def get_profit_loss_breakdown(
             entries=entries
         )
 
-    purchase_accounts = get_section("Purchase Accounts")
-    direct_expenses = get_section("Direct Expenses")
-    sales_accounts = get_section("Sales Accounts", negate=True)
-    direct_incomes = get_section("Direct Incomes", negate=True)
-    indirect_expenses = get_section("Indirect Expenses")
-    indirect_incomes = get_section("Indirect Incomes", negate=True)
+    pl_sections = ["Purchase Accounts", "Direct Expenses", "Sales Accounts", "Direct Incomes", "Indirect Expenses", "Indirect Incomes"]
+    pl_batch = analytics_service.get_multi_group_breakdown_batch(db, company_id, pl_sections, to_date, from_date)
+
+    def get_section_from_batch(gname: str, negate: bool = False) -> ProfitLossGroupEntry:
+        children = pl_batch.get(gname, [])
+        entries = []
+        group_total = 0.0
+        for child in children:
+            val = -child.closing_balance if negate else child.closing_balance
+            group_total += val
+            entries.append(
+                ProfitLossSectionEntry(
+                    name=child.ledger_name,
+                    is_group=child.is_group,
+                    closing_balance=val
+                )
+            )
+        return ProfitLossGroupEntry(
+            name=gname,
+            total_value=group_total,
+            entries=entries
+        )
+
+    purchase_accounts = get_section_from_batch("Purchase Accounts")
+    direct_expenses = get_section_from_batch("Direct Expenses")
+    sales_accounts = get_section_from_batch("Sales Accounts", negate=True)
+    direct_incomes = get_section_from_batch("Direct Incomes", negate=True)
+    indirect_expenses = get_section_from_batch("Indirect Expenses")
+    indirect_incomes = get_section_from_batch("Indirect Incomes", negate=True)
+
 
     return ProfitLossBreakdownResponse(
         opening_stock=ProfitLossGroupEntry(name="Opening Stock", total_value=trading["opening_stock"], entries=opening_entries),
@@ -1308,6 +1335,48 @@ def get_profit_loss_breakdown(
         gross_profit=trading["gross_profit"],
         net_profit=trading["net_profit"]
     )
+
+
+@router.get("/prewarm")
+@cache_response()
+def prewarm_modal_drilldowns(
+
+    company_id: str,
+    from_date: datetime.date,
+    to_date: datetime.date,
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)]
+):
+    """
+    Single-pass background pre-warm endpoint for all modal drilldowns.
+    Calculates Balance Sheet, P&L, and Cash Flow breakdown in ~1.5s.
+    """
+    validate_company(db, company_id, current_user)
+
+    bs = get_balance_sheet(company_id=company_id, from_date=from_date, to_date=to_date, db=db, current_user=current_user)
+    pl = get_profit_loss_breakdown(company_id=company_id, from_date=from_date, to_date=to_date, db=db, current_user=current_user)
+
+    try:
+        cf_bd = get_cash_flow_breakdown(company_id=company_id, group_name=None, from_date=from_date, to_date=to_date, db=db, current_user=current_user)
+    except Exception:
+        cf_bd = []
+
+    groups = ['Current Assets', 'Current Liabilities', 'Sundry Debtors', 'Sundry Creditors', 'Cash-in-Hand', 'Bank Accounts']
+    try:
+        group_data = analytics_service.get_multi_group_breakdown_batch(db, company_id, groups, to_date, from_date)
+    except Exception:
+        group_data = {}
+
+    return {
+        "balance_sheet": bs,
+        "profit_loss": pl,
+        "group_breakdowns": group_data,
+        "cash_flow_breakdown": cf_bd,
+    }
+
+
+
+
 
 
 

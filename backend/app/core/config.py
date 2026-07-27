@@ -8,8 +8,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
 env_path = os.path.join(BACKEND_DIR, ".env")
 
 class Settings(BaseSettings):
-    DATABASE_URL: str = Field(default="postgresql://tally_sync_user.hpjyewqnhnqivleyjxkf:KrishilThakkar%4005102004@aws-1-ap-south-1.pooler.supabase.com:5432/postgres?sslmode=require&options=-c%20default_transaction_read_only%3Doff")
+    DATABASE_URL: str = Field(default="postgresql://cfo_admin:cfo_secure_password123@localhost:5432/cfo_lens_v2")
     LOCAL_DATABASE_URL: str = Field(default="postgresql://cfo_admin:cfo_secure_password123@localhost:5432/cfo_lens_v2")
+
     PORT: int = 8000
     HOST: str = "0.0.0.0"
     

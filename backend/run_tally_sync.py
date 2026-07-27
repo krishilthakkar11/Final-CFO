@@ -38,8 +38,9 @@ BATCH_SIZE_MONTHS = 12
 ENABLE_LEDGER_BATCHING = True
 
 # Database Sync Target Toggles
-SYNC_TO_CLOUD = True   # Set to False if you don't want to update Cloud Supabase
+SYNC_TO_CLOUD = True   # Set to False if you don't want to update Cloud DB (Render)
 SYNC_TO_LOCAL = True   # Set to False if you don't want to update Local Postgres
+
 
 def get_target_sessions():
     from app.core.config import settings
@@ -486,10 +487,14 @@ def run_sync():
                 except Exception:
                     pass
 
-            # Post-commit cache invalidation: Only fires after successful commit
+            # Post-commit cache invalidation & background pre-warm
             from app.core.cache import cfo_cache
+            from app.services.analytics_precompute import trigger_background_precompute
             purged = cfo_cache.invalidate_company(str(comp.company_id))
             print(f"  * Cache invalidated for {comp.name}: Purged {purged} entries.")
+            trigger_background_precompute(str(comp.company_id))
+            print(f"  * Background pre-computation triggered for {comp.name}.")
+
         
         print("\n--- SYNC METRICS COMPLETED ---")
         for comp in companies:
