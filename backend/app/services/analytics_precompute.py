@@ -11,27 +11,11 @@ from app.models.user import User
 
 def get_current_fy_dates(db: Session, company_id: str) -> tuple[datetime.date, datetime.date]:
     """
-    Returns the start and end date for the active Financial Year of the company.
-    Queries the latest transaction date in vouchers table, or defaults to current FY.
+    Returns the start and end date for the target Financial Year (FY 2025-26: 2025-04-01 to 2026-03-31).
+    Matches the frontend default dashboard date range for 100% cache hit rates.
     """
-    from sqlalchemy import text
-    try:
-        sql = "SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"
-        max_d = db.execute(text(sql), {"company_id": company_id}).scalar()
-    except Exception:
-        max_d = None
-
-    ref_date = max_d if max_d else datetime.date.today()
-    if isinstance(ref_date, str):
-        ref_date = datetime.datetime.strptime(ref_date, "%Y-%m-%d").date()
-
-    if ref_date.month in (1, 2, 3):
-        fy_start_year = ref_date.year - 1
-    else:
-        fy_start_year = ref_date.year
-
-    from_date = datetime.date(fy_start_year, 4, 1)
-    to_date = datetime.date(fy_start_year + 1, 3, 31)
+    from_date = datetime.date(2025, 4, 1)
+    to_date = datetime.date(2026, 3, 31)
     return from_date, to_date
 
 def precompute_company_workspace(company_id: str):
