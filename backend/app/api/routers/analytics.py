@@ -231,3 +231,15 @@ def get_workspace_warmup(
     }
 
 
+@router.post("/clear-cache")
+def clear_company_cache(company_id: str):
+    """
+    Purges in-memory RAM cache entries for a specific company ID.
+    Used by remote sync scripts to ensure immediate cloud cache refresh.
+    """
+    from app.core.cache import cfo_cache
+    purged = cfo_cache.invalidate_company(company_id)
+    return {"status": "success", "company_id": company_id, "purged_entries": purged}
+
+
+

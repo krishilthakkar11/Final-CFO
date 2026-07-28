@@ -26,7 +26,7 @@ from app.models.stock_entry import StockEntry
 
 # How far back to go when syncing a brand new company for the first time.
 # Change this if you have companies with data older than 2010.
-BATCH_SYNC_START_YEAR = 2012
+BATCH_SYNC_START_YEAR = 2021
 
 
 # Batch size in months for fetching vouchers.
@@ -493,6 +493,17 @@ def run_sync():
             from app.services.analytics_precompute import trigger_background_precompute
             purged = cfo_cache.invalidate_company(str(comp.company_id))
             print(f"  * Cache invalidated for {comp.name}: Purged {purged} entries.")
+
+            # Purge live Render Cloud RAM cache automatically if reachable
+            try:
+                import urllib.request
+                remote_url = f"https://final-cfo.onrender.com/api/v1/analytics/clear-cache?company_id={comp.company_id}"
+                req = urllib.request.Request(remote_url, method="POST")
+                with urllib.request.urlopen(req, timeout=5):
+                    print(f"  * Remote Render Cloud cache cleared for {comp.name}.")
+            except Exception:
+                pass
+
             trigger_background_precompute(str(comp.company_id))
             print(f"  * Background pre-computation triggered for {comp.name}.")
 

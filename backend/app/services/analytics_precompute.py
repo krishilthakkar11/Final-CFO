@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.db import SessionLocal
 from app.core.cache import cfo_cache
 
+import app.models
 from app.models.company import Company
 from app.models.user import User
 
