@@ -12,6 +12,8 @@ from app.services.tally_parser import tally_parser
 import app.models
 from app.models.tally_log import TallyXmlLog
 from app.models.company import Company
+from app.models.user import User
+from app.models.audit_log import AuditLog
 
 from app.models.group import Group
 from app.models.ledger import Ledger
@@ -26,7 +28,7 @@ from app.models.stock_entry import StockEntry
 
 # How far back to go when syncing a brand new company for the first time.
 # Change this if you have companies with data older than 2010.
-BATCH_SYNC_START_YEAR = 2021
+BATCH_SYNC_START_YEAR = 2020
 
 
 # Batch size in months for fetching vouchers.
