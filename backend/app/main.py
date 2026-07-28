@@ -44,12 +44,11 @@ from app.services.analytics_precompute import trigger_startup_precompute
 def on_startup():
     trigger_startup_precompute()
 
-@app.get("/health")
-
+@app.api_route("/health", methods=["GET", "HEAD"])
 def health_check():
     return {"status": "healthy", "service": "cfo-lens-backend"}
 
-@app.get("/health/db")
+@app.api_route("/health/db", methods=["GET", "HEAD"])
 def db_health_check(db: Session = Depends(get_db)):
     try:
         # Execute basic query to verify connection
