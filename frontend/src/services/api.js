@@ -277,26 +277,31 @@ export function fetchProfitLossBreakdown(companyId, fromDate, toDate) {
 }
 
 export async function fetchPrewarmDrilldowns(companyId, fromDate, toDate) {
-  const data = await request('/drill-down/prewarm', {
-    company_id: companyId,
-    from_date: fromDate,
-    to_date: toDate,
-  });
+  try {
+    const data = await request('/drill-down/prewarm', {
+      company_id: companyId,
+      from_date: fromDate,
+      to_date: toDate,
+    });
 
-  if (data) {
-    primeClientCache('/drill-down/balance-sheet', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.balance_sheet);
-    primeClientCache('/drill-down/profit-loss-breakdown', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.profit_loss);
+    if (data) {
+      primeClientCache('/drill-down/balance-sheet', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.balance_sheet);
+      primeClientCache('/drill-down/profit-loss-breakdown', { company_id: companyId, from_date: fromDate, to_date: toDate }, data.profit_loss);
 
-    if (data.group_breakdowns) {
-      Object.entries(data.group_breakdowns).forEach(([groupName, groupData]) => {
-        primeClientCache('/drill-down/group-breakdown', { company_id: companyId, group_name: groupName, from_date: fromDate, to_date: toDate }, groupData);
-      });
+      if (data.group_breakdowns) {
+        Object.entries(data.group_breakdowns).forEach(([groupName, groupData]) => {
+          primeClientCache('/drill-down/group-breakdown', { company_id: companyId, group_name: groupName, from_date: fromDate, to_date: toDate, include_zero_balance: false }, groupData);
+        });
+      }
+
+      primeClientCache('/drill-down/cash-flow-breakdown', { company_id: companyId, group_name: null, from_date: fromDate, to_date: toDate, include_zero_balance: false }, data.cash_flow_breakdown);
     }
 
-    primeClientCache('/drill-down/cash-flow-breakdown', { company_id: companyId, group_name: null, from_date: fromDate, to_date: toDate }, data.cash_flow_breakdown);
+    return data;
+  } catch (err) {
+    console.warn('⚠️ Background drilldown prewarm skipped:', err?.message || err);
+    return null;
   }
-
-  return data;
 }
 
 

@@ -234,11 +234,11 @@ export function DashboardProvider({ children }) {
       ]);
 
       if (warmupData) {
-        setTrading(warmupData.trading);
-        setCashFlow(warmupData.cash_flow);
-        setAssetsLiab(warmupData.assets_liabilities);
-        setTrends(warmupData.trends);
-        setRatios(warmupData.ratios);
+        setTrading(warmupData.trading || { sales_accounts: 0, purchase_accounts: 0, direct_expenses: 0, gross_profit: 0, net_profit: 0 });
+        setCashFlow(warmupData.cash_flow || { inflow: 0, outflow: 0, net_flow: 0 });
+        setAssetsLiab(warmupData.assets_liabilities || { current_assets: 0, current_liabilities: 0, cash_in_hand: 0, bank_accounts: 0 });
+        setTrends(warmupData.trends || []);
+        setRatios(warmupData.ratios || {});
       }
 
       if (isCompareActive && compWarmupData) {
