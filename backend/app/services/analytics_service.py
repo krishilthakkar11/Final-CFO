@@ -211,52 +211,127 @@ class AnalyticsService:
         """
         Calculates net closing balances for a list of ledgers up to to_date.
         Uses single-pass batch SQL GROUP BY to eliminate N+1 queries.
+        Aligns op_date cutoff and P&L nominal context with get_ledger_balance for 100% precision.
         """
         if not ledger_names:
             return {}
-
-        if len(ledger_names) <= 5:
-            return {
-                lname: self.get_ledger_balance(db, company_id, [lname], to_date, from_date)
-                for lname in ledger_names
-            }
 
         if isinstance(to_date, str):
             to_date = datetime.datetime.strptime(to_date, "%Y-%m-%d").date()
         if isinstance(from_date, str) and from_date:
             from_date = datetime.datetime.strptime(from_date, "%Y-%m-%d").date()
 
-        # 1. Query all requested ledgers in 1 query
         ledgers = db.execute(
             text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
             {"company_id": company_id, "ledger_names": ledger_names}
         ).fetchall()
 
-        # 2. Fetch all movements up to to_date grouped by ledger_name in ONE batch SQL query
-        movements_sql = """
+        # Resolve P&L nominal groups
+        pl_groups_sql = """
+        WITH RECURSIVE pl_groups AS (
+            SELECT name FROM groups 
+            WHERE company_id = :company_id 
+              AND name IN ('Sales Accounts', 'Purchase Accounts', 'Direct Expenses', 'Indirect Expenses', 'Direct Incomes', 'Indirect Incomes')
+              AND is_deleted = FALSE
+            UNION ALL
+            SELECT g.name FROM groups g
+            JOIN pl_groups pg ON g.parent_name = pg.name
+            WHERE g.company_id = :company_id AND g.is_deleted = FALSE
+        )
+        SELECT name FROM pl_groups;
+        """
+        pl_group_names = {r[0] for r in db.execute(text(pl_groups_sql), {"company_id": company_id}).fetchall()}
+
+        latest_vch_date = db.execute(
+            text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
+            {"company_id": company_id}
+        ).scalar()
+        ref_date = latest_vch_date if latest_vch_date else datetime.date.today()
+        fy_start_year = ref_date.year if ref_date.month >= 4 else ref_date.year - 1
+        op_date = datetime.date(fy_start_year, 4, 1)
+
+        # Batch movements <= to_date
+        mov_to_date_sql = """
         SELECT le.ledger_name,
-               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) as dr_sum,
-               COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) as cr_sum
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
         FROM ledger_entries le
         JOIN vouchers v ON le.voucher_id = v.voucher_id
         WHERE le.company_id = :company_id
           AND le.ledger_name = ANY(:ledger_names)
           AND v.date <= :to_date
-          AND v.voucher_type NOT IN ('Receipt Note', 'Delivery Note', 'Stock Journal', 'Physical Stock', 'Purchase Order', 'Sales Order', 'Job Work In Order', 'Job Work Out Order', 'Material In', 'Material Out', 'Rejections In', 'Rejections Out')
+          AND NOT (v.voucher_type = ANY(:excluded_types))
         GROUP BY le.ledger_name
         """
-        mov_rows = db.execute(text(movements_sql), {"company_id": company_id, "ledger_names": ledger_names, "to_date": to_date}).fetchall()
-        mov_dict = {r[0]: (float(r[1]), float(r[2])) for r in mov_rows}
+        mov_to_date_rows = db.execute(text(mov_to_date_sql), {
+            "company_id": company_id,
+            "ledger_names": ledger_names,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).fetchall()
+        mov_to_date_map = {r[0]: float(r[1]) for r in mov_to_date_rows}
+
+        # Batch movements < op_date
+        mov_op_date_sql = """
+        SELECT le.ledger_name,
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id
+          AND le.ledger_name = ANY(:ledger_names)
+          AND v.date < :op_date
+          AND NOT (v.voucher_type = ANY(:excluded_types))
+        GROUP BY le.ledger_name
+        """
+        mov_op_date_rows = db.execute(text(mov_op_date_sql), {
+            "company_id": company_id,
+            "ledger_names": ledger_names,
+            "op_date": op_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).fetchall()
+        mov_op_date_map = {r[0]: float(r[1]) for r in mov_op_date_rows}
+
+        # P&L movements within target FY
+        pl_fy_ref = (from_date if from_date is not None else to_date)
+        if pl_fy_ref.month in (1, 2, 3):
+            fy_start = datetime.date(pl_fy_ref.year - 1, 4, 1)
+        else:
+            fy_start = datetime.date(pl_fy_ref.year, 4, 1)
+
+        pl_mov_sql = """
+        SELECT le.ledger_name,
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id
+          AND le.ledger_name = ANY(:ledger_names)
+          AND v.date >= :fy_start AND v.date <= :to_date
+          AND NOT (v.voucher_type = ANY(:excluded_types))
+        GROUP BY le.ledger_name
+        """
+        pl_mov_rows = db.execute(text(pl_mov_sql), {
+            "company_id": company_id,
+            "ledger_names": ledger_names,
+            "fy_start": fy_start,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }).fetchall()
+        pl_mov_map = {r[0]: float(r[1]) for r in pl_mov_rows}
 
         results = {}
         for l in ledgers:
             lname, lgroup, op_bal, is_deemed, tally_fields = l
             op_val = float(op_bal) if op_bal is not None else 0.0
-            base = op_val if is_deemed else -op_val
 
-            dr, cr = mov_dict.get(lname, (0.0, 0.0))
-            closing = base + dr - cr
-            results[lname] = closing
+            if lgroup in pl_group_names:
+                if to_date < fy_start:
+                    results[lname] = 0.0
+                else:
+                    results[lname] = pl_mov_map.get(lname, 0.0)
+            else:
+                base = op_val if is_deemed else -op_val
+                v_to = mov_to_date_map.get(lname, 0.0)
+                v_op = mov_op_date_map.get(lname, 0.0)
+                results[lname] = base + v_to - v_op
 
         return results
 
