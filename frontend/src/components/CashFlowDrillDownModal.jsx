@@ -78,6 +78,9 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [vouchers, setVouchers] = useState([]);
   
+  // Zero-balance filter state
+  const [showZeroBalance, setShowZeroBalance] = useState(false);
+  
   const [loading, setLoading] = useState(false);
 
   // Sync route props (groupName / ledgerName) into modal view mode & state
@@ -134,7 +137,7 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
 
   const currentGroup = navStack[navStack.length - 1];
 
-  // Fetch group breakdown whenever navigation stack changes
+  // Fetch group breakdown whenever navigation stack or zero balance filter changes
   useEffect(() => {
     if (!isOpen || !selectedCompany || viewMode !== 'group') return;
     setLoading(true);
@@ -144,12 +147,12 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
     const queryGroup = currentGroup === 'Group Cash Flow' ? null : currentGroup;
 
     const fetches = [
-      api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, fromDate, toDate)
+      api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, fromDate, toDate, showZeroBalance)
     ];
 
     if (isCompareActive && compareFromDate && compareToDate) {
       fetches.push(
-        api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, compareFromDate, compareToDate)
+        api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, compareFromDate, compareToDate, showZeroBalance)
       );
     }
 
@@ -167,7 +170,7 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
         setCompareBreakdown([]);
       })
       .finally(() => setLoading(false));
-  }, [isOpen, currentGroup, selectedCompany, fromDate, toDate, compareFromDate, compareToDate, isCompareActive, viewMode]);
+  }, [isOpen, currentGroup, selectedCompany, fromDate, toDate, compareFromDate, compareToDate, isCompareActive, viewMode, showZeroBalance]);
 
   // Handle click on items in Group Breakdown table
   const handleGroupItemClick = async (item) => {
@@ -431,7 +434,17 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
 
           <div className="flex items-center gap-6">
             {viewMode === 'group' && (
-              <div className="flex bg-[#f1f5f9] p-0.5 rounded-lg border border-[#e2e8f0]">
+              <>
+                <label className="flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none border border-slate-200 px-3 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={showZeroBalance}
+                    onChange={(e) => setShowZeroBalance(e.target.checked)}
+                    className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
+                  />
+                  <span>Show Zero-Balance Accounts</span>
+                </label>
+                <div className="flex bg-[#f1f5f9] p-0.5 rounded-lg border border-[#e2e8f0]">
                 <button
                   className={`px-3 py-1 text-xs font-semibold rounded-md transition-all duration-150 ${
                     viewType === 'inout'
@@ -452,7 +465,8 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
                 >
                   Nett Flow Only
                 </button>
-              </div>
+                </div>
+              </>
             )}
             <div className="font-sans text-xs font-semibold tracking-[0.5px] text-tally-muted tabular-nums">
               {viewMode === 'vouchers' && selectedMonth

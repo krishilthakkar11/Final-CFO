@@ -913,8 +913,14 @@ class AnalyticsService:
         if gross_sales == 0:
             gross_sales = trading["sales_accounts"] * 1.18 # fallback
             
-        # Count days inclusively to match Tally
-        days_in_period = (to_date - from_date).days + 1
+        # Count days inclusively to match Tally (auto-cap end date to latest voucher date if data ends early)
+        max_v_date = db.execute(
+            text("SELECT MAX(date) FROM vouchers WHERE company_id = :company_id"),
+            {"company_id": company_id}
+        ).scalar()
+        
+        effective_to_date = min(to_date, max_v_date) if max_v_date and max_v_date < to_date else to_date
+        days_in_period = (effective_to_date - from_date).days + 1
         if days_in_period <= 0:
             days_in_period = 365
             
@@ -934,7 +940,8 @@ class AnalyticsService:
         company_id: str,
         group_names: List[str],
         to_date: datetime.date,
-        from_date: datetime.date
+        from_date: datetime.date,
+        include_zero_balance: bool = False
     ) -> Dict[str, List[Any]]:
         """
         Calculates group breakdowns for multiple parent groups in ONE single-pass SQL batch query.
@@ -1075,6 +1082,12 @@ class AnalyticsService:
                             closing_balance=closing_bal
                         )
                     )
+
+            if not include_zero_balance:
+                group_entries = [
+                    e for e in group_entries
+                    if abs(e.net_transactions) >= 0.001 or abs(e.closing_balance) >= 0.001 or e.ledger_name == "Stock-in-Hand"
+                ]
 
             results[orig_g] = group_entries
 

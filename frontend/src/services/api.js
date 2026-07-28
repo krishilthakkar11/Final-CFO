@@ -158,12 +158,13 @@ export function fetchCompanies() {
   return request('/drill-down/companies');
 }
 
-export function fetchGroupBreakdown(companyId, groupName, fromDate, toDate) {
+export function fetchGroupBreakdown(companyId, groupName, fromDate, toDate, includeZeroBalance = false) {
   return request('/drill-down/group-breakdown', {
     company_id: companyId,
     group_name: groupName,
     from_date: fromDate,
     to_date: toDate,
+    include_zero_balance: includeZeroBalance,
   });
 }
 
@@ -215,12 +216,13 @@ export function fetchCashFlowMonthly(companyId, fromDate, toDate) {
   });
 }
 
-export function fetchCashFlowBreakdown(companyId, groupName, fromDate, toDate) {
+export function fetchCashFlowBreakdown(companyId, groupName, fromDate, toDate, includeZeroBalance = false) {
   return request('/drill-down/cash-flow-breakdown', {
     company_id: companyId,
     group_name: groupName,
     from_date: fromDate,
     to_date: toDate,
+    include_zero_balance: includeZeroBalance,
   });
 }
 

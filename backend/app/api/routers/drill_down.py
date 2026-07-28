@@ -242,6 +242,7 @@ def get_group_breakdown(
     db: Annotated[Session, Depends(get_db)],
     current_user: Annotated[User, Depends(get_current_user)],
     from_date: datetime.date | None = None,
+    include_zero_balance: bool = False,
 ):
     """
     Given a parent group name (e.g. 'Current Assets'), returns direct child subgroups and child ledgers
@@ -397,6 +398,12 @@ def get_group_breakdown(
                     closing_balance=closing_bal
                 )
             )
+
+    if not include_zero_balance:
+        results = [
+            r for r in results
+            if abs(r.net_transactions) >= 0.001 or abs(r.closing_balance) >= 0.001 or r.ledger_name == "Stock-in-Hand"
+        ]
 
     results.sort(key=lambda x: (not x.is_group, -abs(x.closing_balance)))
     return results
@@ -785,6 +792,7 @@ def get_cash_flow_breakdown(
     current_user: Annotated[User, Depends(get_current_user)],
     group_name: str | None = None,
     from_date: datetime.date | None = None,
+    include_zero_balance: bool = False,
 ):
     """
     Returns the cash flow breakdown (inflow, outflow, net_flow) of subgroups and ledgers under `group_name`.
@@ -902,6 +910,12 @@ def get_cash_flow_breakdown(
                 net_flow=net_flow
             )
         )
+
+    if not include_zero_balance:
+        results = [
+            r for r in results
+            if abs(r.inflow) >= 0.001 or abs(r.outflow) >= 0.001 or abs(r.net_flow) >= 0.001
+        ]
 
     results.sort(key=lambda x: x.name)
     return results

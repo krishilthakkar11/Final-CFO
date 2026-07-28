@@ -68,6 +68,9 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [vouchers, setVouchers] = useState([]);
   
+  // Zero-balance filter state
+  const [showZeroBalance, setShowZeroBalance] = useState(false);
+  
   const [loading, setLoading] = useState(false);
 
   // Initialize navigation stack when panel opens
@@ -123,16 +126,16 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
 
   const currentGroup = navStack[navStack.length - 1];
 
-  // Fetch group breakdown whenever navigation stack changes
+  // Fetch group breakdown whenever navigation stack or zero-balance filter changes
   useEffect(() => {
     if (!isOpen || !currentGroup || !selectedCompany || viewMode !== 'group') return;
     setLoading(true);
     setBreakdown([]);
     setCompareBreakdown([]);
 
-    const primary = api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, fromDate, toDate);
+    const primary = api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, fromDate, toDate, showZeroBalance);
     const comparison = isCompareActive
-      ? api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, compareFromDate, compareToDate)
+      ? api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, compareFromDate, compareToDate, showZeroBalance)
       : Promise.resolve([]);
 
     Promise.all([primary, comparison])
@@ -145,7 +148,7 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
         setCompareBreakdown([]);
       })
       .finally(() => setLoading(false));
-  }, [isOpen, currentGroup, selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate, viewMode]);
+  }, [isOpen, currentGroup, selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate, viewMode, showZeroBalance]);
 
   // Handle click on items in Group Breakdown table
   const handleGroupItemClick = async (item) => {
@@ -321,10 +324,23 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
               </h2>
             </div>
           </div>
-          <div className="font-sans text-xs font-semibold tracking-[0.5px] text-tally-muted tabular-nums max-w-[50%] text-right leading-relaxed">
-            {viewMode === 'vouchers' && selectedMonth
-              ? `${formatTallyDate(selectedMonth.from_date)} TO ${formatTallyDate(selectedMonth.to_date)}`
-              : dateRangeLabel}
+          <div className="flex items-center gap-4">
+            {viewMode === 'group' && (
+              <label className="flex items-center gap-2 text-xs text-slate-600 font-medium cursor-pointer select-none border border-slate-200 px-3 py-1.5 rounded-md bg-slate-50 hover:bg-slate-100 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={showZeroBalance}
+                  onChange={(e) => setShowZeroBalance(e.target.checked)}
+                  className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 cursor-pointer"
+                />
+                <span>Show Zero-Balance Accounts</span>
+              </label>
+            )}
+            <div className="font-sans text-xs font-semibold tracking-[0.5px] text-tally-muted tabular-nums max-w-[50%] text-right leading-relaxed">
+              {viewMode === 'vouchers' && selectedMonth
+                ? `${formatTallyDate(selectedMonth.from_date)} TO ${formatTallyDate(selectedMonth.to_date)}`
+                : dateRangeLabel}
+            </div>
           </div>
         </div>
 

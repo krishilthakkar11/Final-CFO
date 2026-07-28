@@ -9,13 +9,14 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 # Database Sync Target Toggles
-SYNC_TO_CLOUD = True  # Clear Supabase Cloud PostgreSQL
+SYNC_TO_CLOUD = True  # Clear Render Cloud PostgreSQL
 SYNC_TO_LOCAL = True  # Clear Local PostgreSQL (localhost:5432)
 
 def get_target_sessions():
     sessions = []
     if SYNC_TO_CLOUD:
-        sessions.append(("Cloud DB (Supabase)", SessionLocal()))
+        sessions.append(("Cloud DB (Render)", SessionLocal()))
+
     
     if SYNC_TO_LOCAL and hasattr(settings, "LOCAL_DATABASE_URL") and settings.LOCAL_DATABASE_URL:
         try:

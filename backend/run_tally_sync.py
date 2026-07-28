@@ -9,6 +9,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 from app.core.db import SessionLocal
 from app.services.tally_client import tally_client
 from app.services.tally_parser import tally_parser
+import app.models
 from app.models.tally_log import TallyXmlLog
 from app.models.company import Company
 

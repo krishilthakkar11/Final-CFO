@@ -52,26 +52,54 @@ def migrate_table(table_name, src_engine, dest_engine):
         for i in range(0, len(records), chunk_size):
             chunk = records[i:i + chunk_size]
             dest_conn.execute(dest_table.insert(), chunk)
+            print(f"    - Inserted {min(i + chunk_size, len(records))}/{len(records)} rows into '{table_name}'...", flush=True)
             
-    print(f"  * Successfully migrated {len(records)} records for '{table_name}'.")
+    print(f"  * Successfully migrated {len(records)} records for '{table_name}'.", flush=True)
+
+
+def verify_row_counts(src_engine, dest_engine, tables_order):
+    print("\n==================================================")
+    print("   POST-MIGRATION ROW COUNT AUDIT VERIFICATION    ")
+    print("==================================================")
+    all_matched = True
+    for table in tables_order:
+        with src_engine.connect() as src_conn:
+            src_count = src_conn.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar()
+        with dest_engine.connect() as dest_conn:
+            dest_count = dest_conn.execute(sa.text(f"SELECT count(*) FROM {table}")).scalar()
+            
+        status = "MATCH ✅" if src_count == dest_count else "MISMATCH ❌"
+        if src_count != dest_count:
+            all_matched = False
+        print(f"  {status:<12} | Table: {table:<25} | Local: {src_count:>6} | Render: {dest_count:>6}")
+        
+    print("==================================================")
+    if all_matched:
+        print("RESULT: All table row counts match 100%! Data migration audit passed.")
+    else:
+        print("RESULT: Warning — row count mismatches detected. Please inspect log details above.")
+    print("==================================================")
 
 def main():
     print("==================================================")
-    print("   CFO LENS V2 - LOCAL TO CLOUD DATA MIGRATOR   ")
+    print("   CFO LENS V2 - LOCAL TO RENDER DATA MIGRATOR   ")
     print("==================================================")
     print(f"Source: {LOCAL_DB_URL}")
     print(f"Target: {TARGET_DB_URL}")
     print("==================================================")
     
-    if "supabase.co" not in TARGET_DB_URL:
-        print("ERROR: Target database URL does not seem to point to Supabase.")
-        print("Please check that your backend/.env file is set to the Supabase connection string.")
+    if not TARGET_DB_URL or TARGET_DB_URL == LOCAL_DB_URL:
+        print("ERROR: Target DATABASE_URL in .env is not set or matches local DB.")
+        print("Please check that your backend/.env file has DATABASE_URL set to your Render connection string.")
         sys.exit(1)
         
-    confirm = input("Are you sure you want to migrate all local data to Supabase? [y/N]: ").strip().lower()
-    if confirm != 'y':
-        print("Migration cancelled.")
-        sys.exit(0)
+    skip_confirm = any(arg in sys.argv for arg in ["--yes", "-y"])
+    if not skip_confirm:
+        confirm = input("Are you sure you want to migrate all local data to Render Cloud DB? [y/N]: ").strip().lower()
+        if confirm != 'y':
+            print("Migration cancelled.")
+            sys.exit(0)
+
         
     # Create engines
     src_engine = sa.create_engine(LOCAL_DB_URL)
@@ -103,12 +131,14 @@ def main():
         
         with dest_engine.connect() as conn:
             conn.execute(sa.text("SELECT 1"))
-        print("Connected to Supabase Cloud Database.")
+        print("Connected to Target Cloud Database (Render).")
         
         # Disable trigger events or constraints temporarily if required, but
         # standard dependency-ordered inserts will pass validation constraints cleanly.
         for table in tables_order:
             migrate_table(table, src_engine, dest_engine)
+            
+        verify_row_counts(src_engine, dest_engine, tables_order)
             
         print("\n==================================================")
         print("MIGRATION COMPLETED SUCCESSFULLY!")
@@ -120,3 +150,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
