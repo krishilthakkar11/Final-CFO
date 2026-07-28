@@ -51,6 +51,16 @@ async function request(endpoint, params = {}, options = {}) {
 
   const response = await fetch(urlString, fetchOptions);
   
+  // Detect server restarts via X-Server-Boot-ID header and purge clientCache automatically
+  const bootId = response.headers.get('X-Server-Boot-ID');
+  if (bootId) {
+    if (currentBootId && currentBootId !== bootId) {
+      console.log('🔄 Server restart detected! Automatically purging client cache...');
+      clientCache.clear();
+    }
+    currentBootId = bootId;
+  }
+  
   // For HTTP 204 No Content, return null instead of trying to parse JSON
   if (response.status === 204) {
     return null;
@@ -66,6 +76,13 @@ async function request(endpoint, params = {}, options = {}) {
     clientCache.set(urlString, { data, timestamp: Date.now() });
   }
   return data;
+}
+
+let currentBootId = null;
+
+export function clearClientCache() {
+  clientCache.clear();
+  console.log('⚡ [CLIENT CACHE CLEARED]');
 }
 
 // --- Analytics Endpoints ---

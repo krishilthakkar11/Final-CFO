@@ -22,7 +22,10 @@ app.add_middleware(
 )
 
 import time
+import uuid
 from fastapi import Request
+
+SERVER_BOOT_ID = str(int(time.time()))
 
 @app.middleware("http")
 async def add_process_time_header(request: Request, call_next):
@@ -31,6 +34,8 @@ async def add_process_time_header(request: Request, call_next):
     process_time = (time.time() - start_time) * 1000
     print(f"[TIMING] {request.method} {request.url.path} - {process_time:.2f}ms")
     response.headers["X-Process-Time-Ms"] = f"{process_time:.2f}"
+    response.headers["X-Server-Boot-ID"] = SERVER_BOOT_ID
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     return response
 
 app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])

@@ -76,6 +76,9 @@ export function DashboardProvider({ children }) {
   const [selectedCompany, setSelectedCompanyState] = useState(null);
 
   const setSelectedCompany = (company) => {
+    if (selectedCompany && company && selectedCompany.company_id !== company.company_id) {
+      api.clearClientCache();
+    }
     setSelectedCompanyState(company);
     setLoading(true);
     setTrading(null);
