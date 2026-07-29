@@ -4,9 +4,9 @@ import functools
 from typing import Any, Dict, Set, Tuple, Callable
 
 class CFOInflightCache:
-    def __init__(self, default_ttl: int = 21600):
+    def __init__(self, default_ttl: int | None = None):
         self.default_ttl = default_ttl
-        self._store: Dict[str, Tuple[float, Any]] = {}
+        self._store: Dict[str, Tuple[float | None, Any]] = {}
         self._company_index: Dict[str, Set[str]] = {}
         self._lock = threading.Lock()
 
@@ -16,7 +16,7 @@ class CFOInflightCache:
             if not entry:
                 return None
             exp_time, value = entry
-            if time.time() > exp_time:
+            if exp_time is not None and time.time() > exp_time:
                 # Expired key cleanup
                 del self._store[key]
                 return None
@@ -24,7 +24,7 @@ class CFOInflightCache:
 
     def set(self, key: str, company_id: str, value: Any, ttl_seconds: int | None = None):
         ttl = ttl_seconds if ttl_seconds is not None else self.default_ttl
-        exp_time = time.time() + ttl
+        exp_time = time.time() + ttl if ttl is not None else None
         with self._lock:
             self._store[key] = (exp_time, value)
             if company_id:
@@ -54,7 +54,7 @@ cfo_cache = CFOInflightCache()
 
 import inspect
 
-def cache_response(ttl_seconds: int = 3600):
+def cache_response(ttl_seconds: int | None = None):
     """
     Decorator for FastAPI endpoint functions.
     Constructs a compound key `cfo_cache:{company_id}:{path}:{params}` and caches response JSON.
