@@ -8,6 +8,7 @@ from app.api.routers.analytics import router as analytics_router
 from app.api.routers.drill_down import router as drill_down_router
 from app.api.routers.auth import router as auth_router
 from app.api.routers.users import router as users_router
+from app.api.routers.export import router as export_router
 
 app = FastAPI(title="CFO Lens V2 API", version="2.0.0")
 
@@ -42,6 +43,7 @@ app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(users_router, prefix="/api/v1/users", tags=["users"])
 app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"])
 app.include_router(drill_down_router, prefix="/api/v1/drill-down", tags=["drill-down"])
+app.include_router(export_router, prefix="/api/v1/export", tags=["export"])
 
 from app.services.analytics_precompute import trigger_startup_precompute
 

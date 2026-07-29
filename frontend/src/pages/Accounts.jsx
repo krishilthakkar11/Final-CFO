@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useDashboard, slugify, formatINR } from '../hooks/useDashboardData';
+import { useTallyKeyboardShortcuts } from '../hooks/useTallyKeyboardShortcuts';
 import * as api from '../services/api';
 import DrillDownModal from '../components/DrillDownModal';
 
@@ -44,6 +45,19 @@ export default function Accounts({ activeModal }) {
       navigate(buildContextUrl('/accounts'));
     }
   }, [location.key, navigate, buildContextUrl]);
+
+  // Tally-style ESC Key handler
+  const handleEscapeKey = useCallback(() => {
+    if (activeModal) {
+      handleModalClose();
+    } else {
+      if (location.key !== 'default') {
+        navigate(-1);
+      }
+    }
+  }, [activeModal, handleModalClose, location.key, navigate]);
+
+  useTallyKeyboardShortcuts({ onEscape: handleEscapeKey, activeModal });
 
   // Decode URI params safely for group and ledger drilldowns
   const drillGroup = activeModal === 'group-drilldown' && params.groupSlug 

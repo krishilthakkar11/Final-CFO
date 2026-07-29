@@ -1,7 +1,12 @@
+import { useNavigate } from 'react-router-dom';
 import { useDashboard, formatINR } from '../hooks/useDashboardData';
+import { useTallyKeyboardShortcuts } from '../hooks/useTallyKeyboardShortcuts';
 
 export default function Ratios() {
+  const navigate = useNavigate();
   const { trading, ratios, assetsLiab, loading } = useDashboard();
+
+  useTallyKeyboardShortcuts({ onEscape: () => navigate(-1) });
 
   if (loading || !ratios || !trading) {
     return (

@@ -1,6 +1,7 @@
 import { useState, useCallback } from 'react';
 import { useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useDashboard, slugify, formatINR, formatDrCr, formatCrDr } from '../hooks/useDashboardData';
+import { useTallyKeyboardShortcuts } from '../hooks/useTallyKeyboardShortcuts';
 import MetricCard from '../components/MetricCard';
 import TrendChart from '../components/TrendChart';
 import CashFlowChart from '../components/CashFlowChart';
@@ -151,6 +152,23 @@ export default function Overview({ activeModal }) {
       navigate(buildContextUrl('/'));
     }
   }, [location.key, navigate, buildContextUrl]);
+
+  // Tally-style ESC Key handler (Back button)
+  const handleEscapeKey = useCallback(() => {
+    if (activeModal) {
+      if (activeModal.includes('drilldown') || activeModal.includes('ledger') || activeModal.includes('group')) {
+        handleDrilldownModalClose();
+      } else {
+        handleBaseModalClose();
+      }
+    } else {
+      if (location.key !== 'default') {
+        navigate(-1);
+      }
+    }
+  }, [activeModal, handleDrilldownModalClose, handleBaseModalClose, location.key, navigate]);
+
+  useTallyKeyboardShortcuts({ onEscape: handleEscapeKey, activeModal });
 
   // Decode URI params safely for group and ledger drilldowns
   const cfGroup = activeModal === 'cf-group-drilldown' && params.groupSlug
@@ -475,10 +493,10 @@ export default function Overview({ activeModal }) {
             onHeaderClick={() => navigate(buildContextUrl('/profit-loss'))}
             columns={isCompareActive ? ['Particulars', 'Period A', 'Period B', 'Variance'] : ['Particulars', 'Amount']}
             rows={[
-              getCompareRow('Net Profit/Loss', trading.net_profit, compareTrading?.net_profit, formatINR, 2, 'pl'),
+              getCompareRow(trading.gross_profit < 0 ? 'Gross Loss' : 'Gross Profit', trading.gross_profit, compareTrading?.gross_profit, formatINR, 2, 'pl'),
+              getCompareRow(trading.net_profit < 0 ? 'Net Loss' : 'Net Profit', trading.net_profit, compareTrading?.net_profit, formatINR, 2, 'pl'),
               getCompareRow('Sales Accounts', trading.sales_accounts, compareTrading?.sales_accounts, formatINR, 2, 'group', 'Sales Accounts'),
               getCompareRow('Purchase Accounts', trading.purchase_accounts, compareTrading?.purchase_accounts, formatINR, 2, 'group', 'Purchase Accounts'),
-              getCompareRow('Gross Profit', trading.gross_profit, compareTrading?.gross_profit, formatINR, 2, 'pl'),
             ]}
             onRowClick={(row) => {
               if (row._action === 'pl') {
@@ -576,7 +594,7 @@ export default function Overview({ activeModal }) {
           <MetricCard title="Quick Metrics" dotColor="success">
             <div className="flex gap-4 justify-between mt-2">
               <QuickMetric
-                label="Net Profit"
+                label={trading.net_profit < 0 ? "Net Loss" : "Net Profit"}
                 value={trading.net_profit}
                 compareValue={compareTrading?.net_profit}
                 isCompareActive={isCompareActive}

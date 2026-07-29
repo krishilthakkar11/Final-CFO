@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchUsers, createUser, deleteUser, fetchCompanies, fetchUserCompanies, updateUserCompanies } from '../services/api';
 import { useAuth } from '../context/AuthContext';
+import { useTallyKeyboardShortcuts } from '../hooks/useTallyKeyboardShortcuts';
 
 export default function AdminPanel() {
   const [users, setUsers] = useState([]);
@@ -17,6 +18,8 @@ export default function AdminPanel() {
   const [loading, setLoading] = useState(false);
   const { user: currentUser } = useAuth();
   const navigate = useNavigate();
+
+  useTallyKeyboardShortcuts({ onEscape: () => navigate(-1) });
 
   // Load users and companies on load
   useEffect(() => {

@@ -366,3 +366,110 @@ export function updateUserCompanies(userId, companyIds) {
 export function fetchUserCompanies(userId) {
   return request(`/users/${userId}/companies`);
 }
+
+
+// --- PDF Export Endpoints ---
+
+/**
+ * Trigger browser download from a blob response.
+ */
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Export single-period PDF. Downloads directly.
+ */
+export async function exportPDF(companyId, fromDate, toDate) {
+  const url = new URL(`${BASE_URL}/export/pdf`);
+  url.searchParams.append('company_id', companyId);
+  url.searchParams.append('from_date', fromDate);
+  url.searchParams.append('to_date', toDate);
+
+  const response = await fetch(url.toString(), {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Export failed' }));
+    throw new Error(error.detail || `Export Error: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const filenameMatch = disposition.match(/filename="?(.+?)"?$/);
+  const filename = filenameMatch ? filenameMatch[1] : 'Financial_Report.pdf';
+  triggerBlobDownload(blob, filename);
+}
+
+/**
+ * Export comparison PDF (Period A vs Period B).
+ */
+export async function exportComparePDF(companyId, fromA, toA, fromB, toB) {
+  const url = new URL(`${BASE_URL}/export/pdf-compare`);
+  url.searchParams.append('company_id', companyId);
+  url.searchParams.append('from_date_a', fromA);
+  url.searchParams.append('to_date_a', toA);
+  url.searchParams.append('from_date_b', fromB);
+  url.searchParams.append('to_date_b', toB);
+
+  const response = await fetch(url.toString(), {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Export failed' }));
+    throw new Error(error.detail || `Export Error: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const filenameMatch = disposition.match(/filename="?(.+?)"?$/);
+  const filename = filenameMatch ? filenameMatch[1] : 'Comparison_Report.pdf';
+  triggerBlobDownload(blob, filename);
+}
+
+/**
+ * Export multiple periods as a ZIP (or single PDF if only one period).
+ */
+export async function exportMultiPDF(companyId, periods) {
+  const response = await fetch(`${BASE_URL}/export/pdf-multi`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      company_id: companyId,
+      periods: periods.map(p => ({ from_date: p.fromDate, to_date: p.toDate })),
+    }),
+  });
+
+  if (!response.ok) {
+    const error = await response.json().catch(() => ({ detail: 'Export failed' }));
+    throw new Error(error.detail || `Export Error: ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const filenameMatch = disposition.match(/filename="?(.+?)"?$/);
+  const contentType = response.headers.get('Content-Type') || '';
+  
+  let filename;
+  if (filenameMatch) {
+    filename = filenameMatch[1];
+  } else if (contentType.includes('zip')) {
+    filename = 'Financial_Reports.zip';
+  } else {
+    filename = 'Financial_Report.pdf';
+  }
+  
+  triggerBlobDownload(blob, filename);
+}

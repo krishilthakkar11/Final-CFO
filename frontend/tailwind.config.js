@@ -31,7 +31,16 @@ export default {
       },
       borderRadius: {
         'pill': '9999px',
-      }
+      },
+      keyframes: {
+        slideDown: {
+          '0%': { opacity: '0', transform: 'translateY(-8px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+      },
+      animation: {
+        slideDown: 'slideDown 150ms ease-out',
+      },
     },
   },
   plugins: [],

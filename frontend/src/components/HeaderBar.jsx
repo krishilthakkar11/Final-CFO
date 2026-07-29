@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { useDashboard } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import ExportDropdown from './ExportDropdown';
 
 const PRESETS = ['FY 25-26', 'FY 24-25', 'FY 23-24', 'FY 22-23', 'FY 21-22', 'FY 20-21'];
 
 export default function HeaderBar() {
   const { user, logout, isAdmin } = useAuth();
   const navigate = useNavigate();
+  const [isExportOpen, setIsExportOpen] = useState(false);
 
   const {
     companies,
@@ -123,8 +126,29 @@ export default function HeaderBar() {
           </div>
         </div>
 
-        {/* Zone 3 (Right): Live Sync Action */}
-        <div className="flex items-center">
+        {/* Zone 3 (Right): Export + Live Sync */}
+        <div className="flex items-center gap-2">
+          {/* Export PDF Button */}
+          <div className="relative">
+            <button
+              onClick={() => setIsExportOpen(!isExportOpen)}
+              className="inline-flex items-center justify-center gap-1.5 bg-white hover:bg-[#f6f9fc] text-[#0d253d] text-xs font-bold h-8 px-4 rounded-pill border border-[#a8c3de] cursor-pointer transition-all duration-150 active:scale-95 shadow-2xs leading-none"
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              Export PDF
+              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className={`transition-transform duration-200 ${isExportOpen ? 'rotate-180' : ''}`}>
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </button>
+            {isExportOpen && (
+              <ExportDropdown onClose={() => setIsExportOpen(false)} />
+            )}
+          </div>
+
           <button className="inline-flex items-center justify-center gap-1.5 bg-[#0d253d] hover:bg-[#08192a] text-white text-xs font-bold h-8 px-4 rounded-pill border-none cursor-pointer transition-all duration-150 active:scale-95 shadow-md leading-none">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="23 4 23 10 17 10" />
