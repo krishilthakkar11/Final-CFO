@@ -49,6 +49,9 @@ class UpdateAvatarRequest(BaseModel):
 
 def get_user_avatar_url(user_id: uuid.UUID, db: Session) -> str | None:
     try:
+        user = db.query(User).filter(User.user_id == user_id).first()
+        if user and user.avatar_url:
+            return user.avatar_url
         log = db.query(AuditLog).filter(
             AuditLog.user_id == user_id,
             AuditLog.event_type == "user_avatar_url"
@@ -63,18 +66,12 @@ async def update_profile_picture(
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[Session, Depends(get_db)]
 ):
-    avatar_val = payload.avatar_url if payload.avatar_url else ""
-    log = AuditLog(
-        user_id=current_user.user_id,
-        event_type="user_avatar_url",
-        details=avatar_val,
-        ip_address="127.0.0.1"
-    )
-    db.add(log)
+    current_user.avatar_url = payload.avatar_url
     db.commit()
+    db.refresh(current_user)
     
     resp = UserResponse.model_validate(current_user)
-    resp.avatar_url = payload.avatar_url
+    resp.avatar_url = current_user.avatar_url
     return resp
 
 @router.post("/login", response_model=UserResponse)

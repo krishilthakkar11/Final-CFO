@@ -23,6 +23,9 @@ class User(Base):
     reset_token_expires_at = Column(DateTime, nullable=True)
     token_version = Column(Integer, nullable=False, default=1, server_default="1")
 
+    # User Profile fields
+    avatar_url = Column(Text, nullable=True)
+
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.datetime.utcnow, onupdate=datetime.datetime.utcnow)
 
