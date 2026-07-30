@@ -34,7 +34,8 @@ BATCH_SYNC_START_YEAR = 2022
 # Batch size in months for fetching vouchers.
 # Options: 1 (monthly), 3 (quarterly), 6 (half-yearly), 12 (yearly).
 # Smaller batches prevent Tally from crashing on large companies.
-BATCH_SIZE_MONTHS = 6
+BATCH_SIZE_MONTHS = 1
+
 
 # Toggle to batch ledger sync alphabetically. Set to True to prevent Tally Prime crashes on large ledger sets (2000+).
 # Set to False to sync all ledgers in a single request.
@@ -208,16 +209,39 @@ def run_sync():
                 {"company_id": comp.company_id}
             ).scalar()
 
-            if existing_min_date:
-                # Start from the FY start of the earliest existing voucher
-                ref_year = existing_min_date.year if existing_min_date.month >= 4 else existing_min_date.year - 1
-                sync_start = datetime.date(ref_year, 4, 1)
-            else:
-                # New company — go back to configured default start year
-                sync_start = datetime.date(BATCH_SYNC_START_YEAR, 4, 1)
+            existing_max_alter_id = primary_db.execute(
+                text("SELECT MAX(CAST(tally_fields->>'ALTERID' AS BIGINT)) FROM vouchers WHERE company_id = :company_id"),
+                {"company_id": comp.company_id}
+            ).scalar() or 0
 
-            today = datetime.date.today()
-            print(f"  Syncing Vouchers via batched blocks ({sync_start} -> {today})...")
+            delta_sync_success = False
+            if existing_max_alter_id > 0:
+                print(f"  Performing fast ALTERID Delta Sync (min ALTERID: {existing_max_alter_id})...")
+                try:
+                    delta_v_xml = tally_client.fetch_vouchers_by_alter_id(comp.name, existing_max_alter_id)
+                    delta_count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_vouchers, comp.company_id, delta_v_xml)
+                    print(f"  * Fast Delta Sync complete: {delta_count} vouchers updated/inserted.")
+                    delta_sync_success = True
+                    
+                    try:
+                        del_xml = tally_client.fetch_deleted_vouchers(comp.name, existing_max_alter_id)
+                        if del_xml and "<MASTERDELETE>" in del_xml:
+                            from lxml import etree
+                            cleaned_del = tally_parser.clean_xml(del_xml)
+                            del_root = etree.fromstring(cleaned_del.encode('utf-8'))
+                            del_guids = [n.text.strip() for n in del_root.xpath("//GUID") if n.text]
+                            if del_guids:
+                                for _, target_db in db_sessions:
+                                    target_db.execute(
+                                        text("UPDATE vouchers SET is_deleted = true WHERE company_id = :cid AND tally_guid IN :guids"),
+                                        {"cid": comp.company_id, "guids": tuple(del_guids)}
+                                    )
+                                    target_db.commit()
+                                print(f"  * Synced {len(del_guids)} deleted vouchers.")
+                    except Exception:
+                        pass
+                except Exception as ex:
+                    print(f"  (Warning: Delta sync fallback to batched sync: {ex})")
 
             # Ensure virtual ledgers exist for the company across all target databases
             from app.models.ledger import Ledger
@@ -252,148 +276,156 @@ def run_sync():
                 target_db.commit()
 
             total_vouchers = 0
-            batch_from = sync_start
-            import calendar
-
-            # Fetch and store stock item values as of the day before sync starts (to capture opening stock)
-            day_before = sync_start - datetime.timedelta(days=1)
-            try:
-                print(f"  Fetching opening stock values as of {day_before}...")
-                si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=day_before)
-                execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, day_before)
-            except Exception as ex:
-                print(f"      (Warning: Failed to fetch opening stock values as of {day_before}: {ex})")
-
-            while batch_from <= today:
-                # Calculate end of period based on configured batch size
-                end_month = batch_from.month + BATCH_SIZE_MONTHS - 1
-                end_year = batch_from.year
-                while end_month > 12:
-                    end_month -= 12
-                    end_year += 1
-                last_day = calendar.monthrange(end_year, end_month)[1]
-                batch_to = datetime.date(end_year, end_month, last_day)
-                batch_to = min(batch_to, today)
-
-                # Format period label
-                if BATCH_SIZE_MONTHS == 1:
-                    period_label = batch_from.strftime("%b %Y")
+            if not delta_sync_success:
+                if existing_min_date:
+                    ref_year = existing_min_date.year if existing_min_date.month >= 4 else existing_min_date.year - 1
+                    sync_start = datetime.date(ref_year, 4, 1)
                 else:
-                    period_label = f"{batch_from.strftime('%b %Y')} to {batch_to.strftime('%b %Y')}"
+                    sync_start = datetime.date(BATCH_SYNC_START_YEAR, 4, 1)
 
-                print(f"    {period_label} ({batch_from} -> {batch_to}) ...", end=" ", flush=True)
-                v_xml = tally_client.fetch_vouchers_for_period(comp.name, batch_from, batch_to)
-                count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_vouchers, comp.company_id, v_xml)
-                total_vouchers += count
-                print(f"{count} vouchers" if count > 0 else "(empty)")
+                today = datetime.date.today()
+                print(f"  Syncing Vouchers via batched blocks ({sync_start} -> {today})...")
+                batch_from = sync_start
+                import calendar
 
-                # Fetch and store stock item values at EACH month-end within this batch period (Smart Way)
-            # Fetch and store stock item values at EACH month-end within this batch period (Smart Way)
-                sub_from = batch_from
-                while sub_from <= batch_to:
-                    sub_last_day = calendar.monthrange(sub_from.year, sub_from.month)[1]
-                    sub_to = datetime.date(sub_from.year, sub_from.month, sub_last_day)
-                    sub_to = min(sub_to, today)
-                    
-                    try:
-                        si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=sub_to)
-                        execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, sub_to)
-                    except Exception as ex:
-                        print(f"\n      (Warning: Failed to fetch stock item values as of {sub_to}: {ex})")
-                    
-                    # Fetch Trial Balance for the month-end date and calculate provisional balances
-                    try:
-                        tb_xml = tally_client.fetch_trial_balance(comp.name, sync_start, sub_to)
-                        
-                        tb_sales_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Sales Accounts")
-                        tb_purchase_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Purchase Accounts")
-                        
-                        sales_invoiced_sum = primary_db.execute(
-                            text("""
-                                SELECT COALESCE(SUM(CASE WHEN le.is_debit = false THEN le.amount ELSE -le.amount END), 0.0)
-                                FROM ledger_entries le
-                                JOIN vouchers v ON le.voucher_id = v.voucher_id
-                                JOIN ledgers l ON le.ledger_name = l.name AND l.company_id = :company_id
-                                WHERE l.company_id = :company_id
-                                  AND le.company_id = :company_id
-                                  AND l.group_name = 'Sales Accounts'
-                                  AND l.name NOT IN ('Sales Bills to Make')
-                                  AND v.date >= :sync_start
-                                  AND v.date <= :target_date
-                            """),
-                            {"company_id": comp.company_id, "sync_start": sync_start, "target_date": sub_to}
-                        ).scalar()
-                        
-                        purchase_invoiced_sum = primary_db.execute(
-                            text("""
-                                SELECT COALESCE(SUM(CASE WHEN le.is_debit = true THEN le.amount ELSE -le.amount END), 0.0)
-                                FROM ledger_entries le
-                                JOIN vouchers v ON le.voucher_id = v.voucher_id
-                                JOIN ledgers l ON le.ledger_name = l.name AND l.company_id = :company_id
-                                WHERE l.company_id = :company_id
-                                  AND le.company_id = :company_id
-                                  AND l.group_name = 'Purchase Accounts'
-                                  AND l.name NOT IN ('Purchase Bills to Come')
-                                  AND v.date >= :sync_start
-                                  AND v.date <= :target_date
-                            """),
-                            {"company_id": comp.company_id, "sync_start": sync_start, "target_date": sub_to}
-                        ).scalar()
-                        
-                        date_str = sub_to.strftime("%Y%m%d")
-                        
-                        for _, target_db in db_sessions:
-                            # Update Sales Bills to Make closing values
-                            sales_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Sales Bills to Make").first()
-                            if sales_ledger:
-                                tf = sales_ledger.tally_fields or {}
-                                hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
-                                if not isinstance(hist, list):
-                                    hist = [hist] if hist else []
-                                hist = [entry for entry in hist if entry.get("DATE") != date_str]
-                                diff_sales = tb_sales_total - float(sales_invoiced_sum)
-                                hist.append({"DATE": date_str, "AMOUNT": f"{diff_sales:.2f}"})
-                                hist.sort(key=lambda x: x.get("DATE", ""))
-                                tf["LEDGERCLOSINGVALUES.LIST"] = hist
-                                sales_ledger.tally_fields = tf
-                                from sqlalchemy.orm.attributes import flag_modified
-                                flag_modified(sales_ledger, "tally_fields")
-                                target_db.add(sales_ledger)
+                day_before = sync_start - datetime.timedelta(days=1)
+                try:
+                    print(f"  Fetching opening stock values as of {day_before}...")
+                    si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=day_before)
+                    execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, day_before)
+                except Exception as ex:
+                    print(f"      (Warning: Failed to fetch opening stock values as of {day_before}: {ex})")
 
-                            # Update Purchase Bills to Come closing values
-                            purchase_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Purchase Bills to Come").first()
-                            if purchase_ledger:
-                                tf = purchase_ledger.tally_fields or {}
-                                hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
-                                if not isinstance(hist, list):
-                                    hist = [hist] if hist else []
-                                hist = [entry for entry in hist if entry.get("DATE") != date_str]
-                                diff_purchase = tb_purchase_total - float(purchase_invoiced_sum)
-                                hist.append({"DATE": date_str, "AMOUNT": f"{diff_purchase:.2f}"})
-                                hist.sort(key=lambda x: x.get("DATE", ""))
-                                tf["LEDGERCLOSINGVALUES.LIST"] = hist
-                                purchase_ledger.tally_fields = tf
-                                from sqlalchemy.orm.attributes import flag_modified
-                                flag_modified(purchase_ledger, "tally_fields")
-                                target_db.add(purchase_ledger)
-                                
-                            target_db.commit()
-                    except Exception as ex:
-                        print(f"\n      (Warning: Failed to fetch provisional balances as of {sub_to}: {ex})")
-                    
-                    # Advance to next month
-                    if sub_from.month == 12:
-                        sub_from = datetime.date(sub_from.year + 1, 1, 1)
+                while batch_from <= today:
+                    # Calculate end of period based on configured batch size
+                    end_month = batch_from.month + BATCH_SIZE_MONTHS - 1
+                    end_year = batch_from.year
+                    while end_month > 12:
+                        end_month -= 12
+                        end_year += 1
+                    last_day = calendar.monthrange(end_year, end_month)[1]
+                    batch_to = datetime.date(end_year, end_month, last_day)
+                    batch_to = min(batch_to, today)
+
+                    # Format period label
+                    if BATCH_SIZE_MONTHS == 1:
+                        period_label = batch_from.strftime("%b %Y")
                     else:
-                        sub_from = datetime.date(sub_from.year, sub_from.month + 1, 1)
+                        period_label = f"{batch_from.strftime('%b %Y')} to {batch_to.strftime('%b %Y')}"
 
-                # Advance batch_from to the start of the next period
-                next_month = batch_from.month + BATCH_SIZE_MONTHS
-                next_year = batch_from.year
-                while next_month > 12:
-                    next_month -= 12
-                    next_year += 1
-                batch_from = datetime.date(next_year, next_month, 1)
+                    print(f"    {period_label} ({batch_from} -> {batch_to}) ...", end=" ", flush=True)
+                    v_xml = tally_client.fetch_vouchers_for_period(comp.name, batch_from, batch_to)
+                    count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_vouchers, comp.company_id, v_xml)
+                    total_vouchers += count
+                    print(f"{count} vouchers" if count > 0 else "(empty)")
+
+                    # Fetch and store stock item values at EACH month-end within this batch period (Smart Way)
+                    sub_from = batch_from
+                    while sub_from <= batch_to:
+                        sub_last_day = calendar.monthrange(sub_from.year, sub_from.month)[1]
+                        sub_to = datetime.date(sub_from.year, sub_from.month, sub_last_day)
+                        sub_to = min(sub_to, today)
+                        
+                        try:
+                            si_val_xml = tally_client.fetch_stock_items(comp.name, reference_date=sub_to)
+                            execute_on_all_dbs(db_sessions, tally_parser.parse_and_append_stock_item_closing_values, comp.company_id, si_val_xml, sub_to)
+                        except Exception as ex:
+                            print(f"\n      (Warning: Failed to fetch stock item values as of {sub_to}: {ex})")
+                        
+                        # Fetch Trial Balance for the month-end date and calculate provisional balances
+                        try:
+                            tb_xml = tally_client.fetch_trial_balance(comp.name, sync_start, sub_to)
+                            
+                            tb_sales_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Sales Accounts")
+                            tb_purchase_total = tally_parser.parse_trial_balance_group_balance(tb_xml, "Purchase Accounts")
+                            
+                            sales_invoiced_sum = primary_db.execute(
+                                text("""
+                                    SELECT COALESCE(SUM(CASE WHEN le.is_debit = false THEN le.amount ELSE -le.amount END), 0.0)
+                                    FROM ledger_entries le
+                                    JOIN vouchers v ON le.voucher_id = v.voucher_id
+                                    JOIN ledgers l ON le.ledger_name = l.name AND l.company_id = :company_id
+                                    WHERE l.company_id = :company_id
+                                      AND le.company_id = :company_id
+                                      AND l.group_name = 'Sales Accounts'
+                                      AND l.name NOT IN ('Sales Bills to Make')
+                                      AND v.date >= :sync_start
+                                      AND v.date <= :target_date
+                                """),
+                                {"company_id": comp.company_id, "sync_start": sync_start, "target_date": sub_to}
+                            ).scalar()
+                            
+                            purchase_invoiced_sum = primary_db.execute(
+                                text("""
+                                    SELECT COALESCE(SUM(CASE WHEN le.is_debit = true THEN le.amount ELSE -le.amount END), 0.0)
+                                    FROM ledger_entries le
+                                    JOIN vouchers v ON le.voucher_id = v.voucher_id
+                                    JOIN ledgers l ON le.ledger_name = l.name AND l.company_id = :company_id
+                                    WHERE l.company_id = :company_id
+                                      AND le.company_id = :company_id
+                                      AND l.group_name = 'Purchase Accounts'
+                                      AND l.name NOT IN ('Purchase Bills to Come')
+                                      AND v.date >= :sync_start
+                                      AND v.date <= :target_date
+                                """),
+                                {"company_id": comp.company_id, "sync_start": sync_start, "target_date": sub_to}
+                            ).scalar()
+                            
+                            date_str = sub_to.strftime("%Y%m%d")
+                            
+                            for _, target_db in db_sessions:
+                                # Update Sales Bills to Make closing values
+                                sales_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Sales Bills to Make").first()
+                                if sales_ledger:
+                                    tf = sales_ledger.tally_fields or {}
+                                    hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
+                                    if not isinstance(hist, list):
+                                        hist = [hist] if hist else []
+                                    hist = [entry for entry in hist if entry.get("DATE") != date_str]
+                                    diff_sales = tb_sales_total - float(sales_invoiced_sum)
+                                    hist.append({"DATE": date_str, "AMOUNT": f"{diff_sales:.2f}"})
+                                    hist.sort(key=lambda x: x.get("DATE", ""))
+                                    tf["LEDGERCLOSINGVALUES.LIST"] = hist
+                                    sales_ledger.tally_fields = tf
+                                    from sqlalchemy.orm.attributes import flag_modified
+                                    flag_modified(sales_ledger, "tally_fields")
+                                    target_db.add(sales_ledger)
+
+                                # Update Purchase Bills to Come closing values
+                                purchase_ledger = target_db.query(Ledger).filter(Ledger.company_id == comp.company_id, Ledger.name == "Purchase Bills to Come").first()
+                                if purchase_ledger:
+                                    tf = purchase_ledger.tally_fields or {}
+                                    hist = tf.get("LEDGERCLOSINGVALUES.LIST", [])
+                                    if not isinstance(hist, list):
+                                        hist = [hist] if hist else []
+                                    hist = [entry for entry in hist if entry.get("DATE") != date_str]
+                                    diff_purchase = tb_purchase_total - float(purchase_invoiced_sum)
+                                    hist.append({"DATE": date_str, "AMOUNT": f"{diff_purchase:.2f}"})
+                                    hist.sort(key=lambda x: x.get("DATE", ""))
+                                    tf["LEDGERCLOSINGVALUES.LIST"] = hist
+                                    purchase_ledger.tally_fields = tf
+                                    from sqlalchemy.orm.attributes import flag_modified
+                                    flag_modified(purchase_ledger, "tally_fields")
+                                    target_db.add(purchase_ledger)
+                                    
+                                target_db.commit()
+                        except Exception as ex:
+                            print(f"\n      (Warning: Failed to fetch provisional balances as of {sub_to}: {ex})")
+                        
+                        # Advance to next month
+                        if sub_from.month == 12:
+                            sub_from = datetime.date(sub_from.year + 1, 1, 1)
+                        else:
+                            sub_from = datetime.date(sub_from.year, sub_from.month + 1, 1)
+
+                    # Advance batch_from to the start of the next period
+                    next_month = batch_from.month + BATCH_SIZE_MONTHS
+                    next_year = batch_from.year
+                    while next_month > 12:
+                        next_month -= 12
+                        next_year += 1
+                    batch_from = datetime.date(next_year, next_month, 1)
+
 
             # Log the completed batch sync
             for _, target_db in db_sessions:
@@ -439,7 +471,13 @@ def run_sync():
                     from lxml import etree
                     try:
                         root = etree.fromstring(tally_parser.clean_xml(ledgers_xml).encode('utf-8'))
-                        batch_names = [node.get("NAME") for node in root.xpath("//LEDGER") if node.get("NAME")]
+                        batch_names = []
+                        for node in root.xpath("//LEDGER"):
+                            n = node.find("NAME")
+                            if n is not None and n.text:
+                                batch_names.append(n.text.strip())
+                            elif node.get("NAME"):
+                                batch_names.append(node.get("NAME").strip())
                         all_synced_ledger_names.extend(batch_names)
                     except Exception:
                         pass

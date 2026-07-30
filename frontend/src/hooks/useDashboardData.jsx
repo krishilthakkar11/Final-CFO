@@ -79,6 +79,7 @@ export function DashboardProvider({ children }) {
     if (selectedCompany && company && selectedCompany.company_id !== company.company_id) {
       api.clearClientCache();
     }
+    const isSameCompany = selectedCompany && company && selectedCompany.company_id === company.company_id;
     setSelectedCompanyState(company);
     setLoading(true);
     setTrading(null);
@@ -90,6 +91,9 @@ export function DashboardProvider({ children }) {
       localStorage.setItem('selectedCompanyId', company.company_id);
     } else {
       localStorage.removeItem('selectedCompanyId');
+    }
+    if (isSameCompany) {
+      fetchAll();
     }
   };
 
