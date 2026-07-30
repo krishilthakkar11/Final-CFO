@@ -1,5 +1,5 @@
 # Security auth router - triggered reload 4
-from fastapi import APIRouter, Depends, HTTPException, status, Response, Request
+from fastapi import APIRouter, Depends, HTTPException, status, Response, Request, BackgroundTasks
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Annotated
@@ -7,6 +7,7 @@ import uuid
 import hashlib
 import secrets
 import datetime
+from app.core.config import settings
 from app.core.db import get_db
 from app.models.user import User
 from app.models.audit_log import AuditLog
@@ -160,6 +161,7 @@ async def forgot_password(
     request: Request,
     payload: ForgotPasswordRequest,
     db: Annotated[Session, Depends(get_db)],
+    background_tasks: BackgroundTasks,
     _: Annotated[None, Depends(forgot_password_limiter)]
 ):
     ip_address = request.client.host if request.client else "127.0.0.1"
@@ -201,9 +203,10 @@ async def forgot_password(
     db.add(log)
     db.commit()
     
-    # Send reset email
-    reset_link = f"http://localhost:5173/reset-password?token={raw_token}"
-    send_reset_email(to_email=user.email, username=user.username, reset_link=reset_link)
+    # Send reset email asynchronously using BackgroundTasks
+    base_frontend = settings.FRONTEND_URL.rstrip('/')
+    reset_link = f"{base_frontend}/reset-password?token={raw_token}"
+    background_tasks.add_task(send_reset_email, to_email=user.email, username=user.username, reset_link=reset_link)
 
     return {"message": "Password reset link has been sent to your email."}
 

@@ -22,7 +22,11 @@ class Settings(BaseSettings):
     # CORS settings (comma-separated origins)
     CORS_ALLOWED_ORIGINS: str = "http://localhost:5173"
 
-    # SMTP Mail settings
+    # Frontend URL for links sent in emails
+    FRONTEND_URL: str = Field(default="http://localhost:5173")
+
+    # Resend API Key & SMTP Mail settings
+    RESEND_API_KEY: str | None = None
     SMTP_EMAIL: str | None = None
     SMTP_PASSWORD: str | None = None
 
