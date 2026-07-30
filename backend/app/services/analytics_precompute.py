@@ -2,6 +2,7 @@ import time
 import datetime
 import threading
 from typing import List
+from concurrent.futures import ThreadPoolExecutor
 from sqlalchemy.orm import Session
 from app.core.db import SessionLocal
 from app.core.cache import cfo_cache
@@ -65,17 +66,21 @@ def trigger_background_precompute(company_id: str):
 def precompute_all_existing_companies():
     """
     Pre-computes workspace caches for all active companies in the database on server startup.
-    Runs in a background thread.
+    Runs in parallel using a bounded ThreadPoolExecutor (max 3 worker threads).
     """
     db = SessionLocal()
     try:
         companies = db.query(Company).all()
         company_ids = [str(c.company_id) for c in companies]
 
-        print(f"[Pre-Compute Worker] Starting server startup pre-warm for {len(company_ids)} active companies...")
+        if not company_ids:
+            print("[Pre-Compute Worker] No active companies to pre-warm.")
+            return
+
+        print(f"[Pre-Compute Worker] Starting server startup pre-warm for {len(company_ids)} active companies (max_workers=3)...")
         
-        for cid in company_ids:
-            precompute_company_workspace(cid)
+        with ThreadPoolExecutor(max_workers=3) as executor:
+            list(executor.map(precompute_company_workspace, company_ids))
             
         print("[Pre-Compute Worker] All existing companies successfully pre-warmed!")
     except Exception as e:
