@@ -475,5 +475,58 @@ class TallyClient:
             pass
         return ""
 
+    @escape_company_name
+    def fetch_vouchers_by_alter_id(self, company_name: str, min_alter_id: int) -> str:
+        """
+        Fetches ONLY vouchers whose ALTERID is greater than min_alter_id.
+        Used for sub-second Delta Syncs without full period re-fetching.
+        """
+        xml_envelope = f"""<ENVELOPE>
+    <HEADER>
+        <VERSION>1</VERSION>
+        <TALLYREQUEST>Export Data</TALLYREQUEST>
+        <TYPE>Collection</TYPE>
+        <ID>CustomDeltaVoucherCollection</ID>
+    </HEADER>
+    <BODY>
+        <DESC>
+            <STATICVARIABLES>
+                <SVCOMPANY>{company_name}</SVCOMPANY>
+            </STATICVARIABLES>
+            <TDL>
+                <TDLMESSAGE>
+                    <COLLECTION NAME="CustomDeltaVoucherCollection">
+                        <TYPE>Voucher</TYPE>
+                        <SHOWALL>Yes</SHOWALL>
+                        <FILTER>AlterIdFilter</FILTER>
+                        <FETCH>ALLLEDGERENTRIES.*</FETCH>
+                        <FETCH>ALLINVENTORYENTRIES.*</FETCH>
+                        <FETCH>*</FETCH>
+                    </COLLECTION>
+                    <SYSTEM TYPE="Formula" NAME="AlterIdFilter">
+                        $$Greater:$ALTERID:{min_alter_id}
+                    </SYSTEM>
+                </TDLMESSAGE>
+            </TDL>
+        </DESC>
+    </BODY>
+</ENVELOPE>"""
+        headers = {"Content-Type": "text/xml; charset=utf-8"}
+        try:
+            response = requests.post(self.url, data=xml_envelope, headers=headers, timeout=60)
+            response.raise_for_status()
+            return response.text
+        except requests.exceptions.RequestException as e:
+            raise RuntimeError(f"Failed to connect to Tally Prime on {self.url}. Error: {e}")
+
+    @escape_company_name
+    def fetch_deleted_vouchers(self, company_name: str, min_alter_id: int) -> str:
+        """
+        Safely returns empty response because MasterDelete is not a valid TDL object type in Tally Prime.
+        """
+        return ""
+
+
 tally_client = TallyClient()
+
 

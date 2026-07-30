@@ -537,10 +537,21 @@ def run_sync():
             # Purge live Render Cloud RAM cache automatically if reachable
             try:
                 import urllib.request
-                remote_url = f"https://final-cfo.onrender.com/api/v1/analytics/clear-cache?company_id={comp.company_id}"
+                from config import REMOTE_CLEAR_CACHE_URL
+                remote_url = f"{REMOTE_CLEAR_CACHE_URL}?company_id={comp.company_id}"
                 req = urllib.request.Request(remote_url, method="POST")
                 with urllib.request.urlopen(req, timeout=5):
                     print(f"  * Remote Render Cloud cache cleared for {comp.name}.")
+            except Exception:
+                pass
+
+            # Also purge Localhost backend cache if running locally
+            try:
+                import urllib.request
+                local_url = f"http://localhost:8000/api/v1/analytics/clear-cache?company_id={comp.company_id}"
+                req = urllib.request.Request(local_url, method="POST")
+                with urllib.request.urlopen(req, timeout=2):
+                    print(f"  * Localhost backend cache cleared for {comp.name}.")
             except Exception:
                 pass
 
