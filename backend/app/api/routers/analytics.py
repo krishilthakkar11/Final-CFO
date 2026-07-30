@@ -244,4 +244,19 @@ def clear_company_cache(company_id: str):
     return {"status": "success", "company_id": company_id, "purged_entries": purged, "precompute_triggered": True}
 
 
+@router.get("/sync-version")
+def get_sync_version(company_id: str, db: Annotated[Session, Depends(get_db)]):
+    """
+    Returns the last sync timestamp for a specific company ID.
+    Used by frontend client cache for fast invalidation checks.
+    """
+    comp = db.query(Company).filter(Company.company_id == company_id).first()
+    if not comp:
+        raise HTTPException(status_code=404, detail="Company not found")
+    
+    last_sync = comp.last_sync_time.isoformat() if comp.last_sync_time else None
+    return {"company_id": company_id, "last_sync_time": last_sync}
+
+
+
 

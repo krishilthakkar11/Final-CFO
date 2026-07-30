@@ -2,6 +2,8 @@ const BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
 
 // Client-side in-memory cache map for SWR (Stale-While-Revalidate)
 const clientCache = new Map();
+const companySyncTimestamps = new Map();
+const lastSyncCheckTime = new Map();
 
 /**
  * Generic fetch wrapper with error handling & SWR client caching.
@@ -16,12 +18,41 @@ async function request(endpoint, params = {}, options = {}) {
 
   const urlString = url.toString();
   const isGet = !options.method || options.method.toUpperCase() === 'GET';
+  const compId = params.company_id;
 
-  // Return cached result instantly (0ms) if fresh within 6 hours (21,600,000 ms), then revalidate in background
-  const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
+  // Periodically check if company's sync version updated on backend
+  if (isGet && compId && endpoint !== '/analytics/sync-version') {
+    const lastChecked = lastSyncCheckTime.get(compId) || 0;
+    if (Date.now() - lastChecked > 15000) { // Throttle check to once per 15 seconds per company
+      lastSyncCheckTime.set(compId, Date.now());
+      try {
+        const syncUrl = new URL(`${BASE_URL}/analytics/sync-version`);
+        syncUrl.searchParams.append('company_id', compId);
+        const syncRes = await fetch(syncUrl.toString(), { credentials: 'include' });
+        if (syncRes.ok) {
+          const syncData = await syncRes.json();
+          const serverLastSync = syncData?.last_sync_time;
+          const knownLastSync = companySyncTimestamps.get(compId);
+          if (knownLastSync && serverLastSync && knownLastSync !== serverLastSync) {
+            console.log(`⚡ [NEW SYNC DETECTED] Purging client cache for company ${compId}`);
+            clientCache.clear();
+          }
+          if (serverLastSync) {
+            companySyncTimestamps.set(compId, serverLastSync);
+          }
+        }
+      } catch (e) {
+        // Silently catch network errors during sync check
+      }
+    }
+  }
+
+  // Return cached result instantly (0ms) - infinite TTL until purged by sync version or server restart
+  // (Do not serve cached empty arrays so stale empty responses are re-fetched from server)
   if (isGet && clientCache.has(urlString)) {
     const cachedEntry = clientCache.get(urlString);
-    if (Date.now() - cachedEntry.timestamp < SIX_HOURS_MS) {
+    const isEmptyArray = Array.isArray(cachedEntry?.data) && cachedEntry.data.length === 0;
+    if (!isEmptyArray) {
       console.log(`⚡ [0ms INSTANT CLIENT CACHE HIT] ${endpoint} served at: ${new Date().toLocaleTimeString()}.${new Date().getMilliseconds()}ms`);
       // Trigger silent background revalidation
       fetch(urlString, {
@@ -31,7 +62,9 @@ async function request(endpoint, params = {}, options = {}) {
       })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data) clientCache.set(urlString, { data, timestamp: Date.now() });
+          if (data && !(Array.isArray(data) && data.length === 0)) {
+            clientCache.set(urlString, { data, timestamp: Date.now() });
+          }
         })
         .catch(() => {});
 
@@ -72,7 +105,8 @@ async function request(endpoint, params = {}, options = {}) {
   }
 
   const data = await response.json();
-  if (isGet && data) {
+  const isEmptyData = Array.isArray(data) && data.length === 0;
+  if (isGet && data && !isEmptyData) {
     clientCache.set(urlString, { data, timestamp: Date.now() });
   }
   return data;
@@ -86,6 +120,10 @@ export function clearClientCache() {
 }
 
 // --- Analytics Endpoints ---
+
+export function fetchSyncVersion(companyId) {
+  return request('/analytics/sync-version', { company_id: companyId });
+}
 
 export function fetchTradingDetails(companyId, fromDate, toDate) {
   return request('/analytics/trading-details', {

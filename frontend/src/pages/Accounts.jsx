@@ -26,7 +26,8 @@ function resolveGroupName(slugOrName) {
   if (!slugOrName) return null;
   const decoded = decodeURIComponent(slugOrName);
   const found = ACCOUNT_GROUPS.find(g => slugify(g.name) === slugify(decoded) || g.name === decoded);
-  return found ? found.name : decoded;
+  if (found) return found.name;
+  return decoded.includes('-') ? decoded.replace(/-/g, ' ') : decoded;
 }
 
 export default function Accounts({ activeModal }) {

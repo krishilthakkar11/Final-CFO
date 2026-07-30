@@ -259,17 +259,36 @@ def get_group_breakdown(
         from_date = datetime.date(fy_start_year, 4, 1)
 
     # 1. Find direct subgroups and direct ledgers (case-insensitive for Tally capitalization variations)
+    import re
+    clean_group_name = re.sub(r"\s+", " ", group_name).strip()
+
     subgroups = db.query(Group).filter(
         Group.company_id == company_id,
-        func.lower(Group.parent_name) == func.lower(group_name),
+        func.lower(Group.parent_name) == func.lower(clean_group_name),
         Group.is_deleted == False
     ).all()
 
     ledgers = db.query(Ledger).filter(
         Ledger.company_id == company_id,
-        func.lower(Ledger.group_name) == func.lower(group_name),
+        func.lower(Ledger.group_name) == func.lower(clean_group_name),
         Ledger.is_deleted == False
     ).all()
+
+    # Fallback if group_name is a hyphenated URL slug or has double space variations and initial search returned 0 records
+    if not subgroups and not ledgers:
+        normalized_name = re.sub(r"[-\s]+", " ", group_name).strip()
+        subgroups = db.query(Group).filter(
+            Group.company_id == company_id,
+            func.lower(func.regexp_replace(Group.parent_name, r'[-\s]+', ' ', 'g')) == func.lower(normalized_name),
+            Group.is_deleted == False
+        ).all()
+        ledgers = db.query(Ledger).filter(
+            Ledger.company_id == company_id,
+            func.lower(func.regexp_replace(Ledger.group_name, r'[-\s]+', ' ', 'g')) == func.lower(normalized_name),
+            Ledger.is_deleted == False
+        ).all()
+        if subgroups or ledgers:
+            group_name = normalized_name
 
     subgroup_names = [sg.name for sg in subgroups]
     direct_ledger_names = [lg.name for lg in ledgers]

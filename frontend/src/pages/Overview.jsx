@@ -62,7 +62,7 @@ const COMMON_GROUPS = [
   'Sundry Creditors For Labour Exp', 'Sundry Creditors For Land', 'Sundry Creditors For Land Pavelepur  Block No 31', 'Sundry Creditors For Land Tatarpura',
   'Sundry Creditors For Land Varnama', 'Sundry Creditors For Land Varnama Block Up No 845', 'Sundry Creditors For Manjalpur  Land Plot .2 FP 159', 'Sundry Creditors For Manjalpur Plot-2 FP 159',
   'Sundry Creditors For Salary', 'Sundry Creditors Land Owner', 'Sundry Creditors Land Varnama', 'Sundry Creditors for  Muzar Gamdi Land',
-  'Sundry Creditors for  Transport', 'Sundry Creditors for Advertisement', 'Sundry Creditors for Advertisment', 'Sundry Creditors for Bunglows Members',
+  'Sundry Creditors for Advertisement', 'Sundry Creditors for Advertisment', 'Sundry Creditors for Bunglows Members',
   'Sundry Creditors for Cement', 'Sundry Creditors for Exp', 'Sundry Creditors for Exps', 'Sundry Creditors for Fees',
   'Sundry Creditors for Labour', 'Sundry Creditors for Land Owner', 'Sundry Creditors for Land Pavalepur', 'Sundry Creditors for Land Sangama',
   'Sundry Creditors for Land Sherkhi Block No .77', 'Sundry Creditors for Land Sherkhi Block No 77', 'Sundry Creditors for Land Survey No.70 Manjalpur', 'Sundry Creditors for Land Tatarpura',
@@ -91,7 +91,8 @@ function resolveGroupName(slugOrName) {
     decoded = slugOrName;
   }
   const found = COMMON_GROUPS.find(g => slugify(g) === slugify(decoded) || g.toLowerCase() === decoded.toLowerCase());
-  return found || decoded;
+  if (found) return found;
+  return decoded.includes('-') ? decoded.replace(/-/g, ' ') : decoded;
 }
 
 function resolveLedgerName(slugOrName) {
