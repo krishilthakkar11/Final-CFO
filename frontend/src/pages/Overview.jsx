@@ -195,49 +195,49 @@ export default function Overview({ activeModal }) {
 
   const handleDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/groups/${slugify(groupName)}`));
+      navigate(buildContextUrl(`/groups/${slugify(groupName)}`), { replace: true });
     }
   };
 
   const handleDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/ledgers/${encodeURIComponent(ledgerName)}`));
+      navigate(buildContextUrl(`/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
     }
   };
 
   const handleCFDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/cash-flow/groups/${slugify(groupName)}`));
+      navigate(buildContextUrl(`/cash-flow/groups/${slugify(groupName)}`), { replace: true });
     }
   };
 
   const handleCFDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/cash-flow/ledgers/${encodeURIComponent(ledgerName)}`));
+      navigate(buildContextUrl(`/cash-flow/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
     }
   };
 
   const handlePLDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/profit-loss/groups/${slugify(groupName)}`));
+      navigate(buildContextUrl(`/profit-loss/groups/${slugify(groupName)}`), { replace: true });
     }
   };
 
   const handlePLDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/profit-loss/ledgers/${encodeURIComponent(ledgerName)}`));
+      navigate(buildContextUrl(`/profit-loss/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
     }
   };
 
   const handleBSDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/balance-sheet/groups/${slugify(groupName)}`));
+      navigate(buildContextUrl(`/balance-sheet/groups/${slugify(groupName)}`), { replace: true });
     }
   };
 
   const handleBSDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/balance-sheet/ledgers/${encodeURIComponent(ledgerName)}`));
+      navigate(buildContextUrl(`/balance-sheet/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
     }
   };
 

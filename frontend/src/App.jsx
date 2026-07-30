@@ -15,9 +15,10 @@ import ResetPassword from './pages/ResetPassword';
 import './index.css';
 
 function MainAppLayout() {
-  const { selectedCompany, loading, companies } = useDashboard();
+  const { selectedCompany, loading, isCompaniesLoading } = useDashboard();
+  const savedCompanyId = localStorage.getItem('selectedCompanyId');
 
-  if (loading) {
+  if (loading || isCompaniesLoading || (!selectedCompany && savedCompanyId)) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
         <div className="flex flex-col items-center gap-4">
@@ -31,7 +32,7 @@ function MainAppLayout() {
     );
   }
 
-  // Force workspace selection if none is loaded yet
+  // Force workspace selection if no company is selected and none saved
   if (!selectedCompany) {
     return <Navigate to="/select-company" replace />;
   }

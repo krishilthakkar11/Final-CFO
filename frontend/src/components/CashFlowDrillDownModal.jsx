@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDashboard } from '../hooks/useDashboardData';
 import * as api from '../services/api';
 
@@ -55,12 +56,21 @@ function getVariance(valA, valB) {
 
 export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, ledgerName, onDrillGroup, onDrillLedger }) {
   const { selectedCompany, fromDate, toDate, isCompareActive, compareFromDate, compareToDate } = useDashboard();
+  const [searchParams, setSearchParams] = useSearchParams();
   
   // Navigation stack: starts with 'Group Cash Flow'
-  const [navStack, setNavStack] = useState(['Group Cash Flow']);
+  const [navStack, setNavStack] = useState(() => {
+    if (groupName && groupName !== 'Group Cash Flow') {
+      return ['Group Cash Flow', groupName];
+    }
+    return ['Group Cash Flow'];
+  });
   
   // View states: 'group' | 'summary' | 'vouchers'
-  const [viewMode, setViewMode] = useState('group');
+  const [viewMode, setViewMode] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get('mfrom') && params.get('mto')) ? 'vouchers' : (ledgerName ? 'summary' : 'group');
+  });
   
   // Display type: 'nett' (Nett Flow) | 'inout' (Inflow / Outflow)
   const [viewType, setViewType] = useState('inout');
@@ -70,13 +80,21 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
   const [compareBreakdown, setCompareBreakdown] = useState([]);
   
   // Monthly summary level state
-  const [selectedLedger, setSelectedLedger] = useState(null);
+  const [selectedLedger, setSelectedLedger] = useState(() => ledgerName || null);
   const [monthlySummary, setMonthlySummary] = useState(null);
   const [compareMonthlySummary, setCompareMonthlySummary] = useState(null);
+
   
   // Voucher level state
-  const [selectedMonth, setSelectedMonth] = useState(null);
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const params = new URLSearchParams(window.location.search);
+    const mfrom = params.get('mfrom');
+    const mto = params.get('mto');
+    const mname = params.get('mname');
+    return (mfrom && mto) ? { from_date: mfrom, to_date: mto, month_name: mname || 'Vouchers' } : null;
+  });
   const [vouchers, setVouchers] = useState([]);
+
   
   // Zero-balance filter state
   const [showZeroBalance, setShowZeroBalance] = useState(false);
@@ -87,12 +105,13 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
   useEffect(() => {
     if (!isOpen || !selectedCompany) return;
 
+    const mfrom = searchParams.get('mfrom');
+    const mto = searchParams.get('mto');
+    const mname = searchParams.get('mname');
+
     if (ledgerName) {
       // Level 4: Ledger Monthly Cash Flow Summary
       setSelectedLedger(ledgerName);
-      setSelectedMonth(null);
-      setVouchers([]);
-      setViewMode('summary');
       setLoading(true);
 
       const fetches = [
@@ -103,37 +122,63 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
           api.fetchLedgerCashFlowMonthly(selectedCompany.company_id, ledgerName, compareFromDate, compareToDate)
         );
       }
+      if (mfrom && mto) {
+        fetches.push(api.fetchLedgerVouchers(selectedCompany.company_id, ledgerName, mfrom, mto));
+      }
+
       Promise.all(fetches)
-        .then(([summaryData, compareSummaryData]) => {
+        .then((results) => {
+          const summaryData = results[0];
+          const compareSummaryData = isCompareActive ? results[1] : null;
+          const voucherData = (mfrom && mto) ? (isCompareActive ? results[2] : results[1]) : null;
+
           setMonthlySummary(summaryData);
-          setCompareMonthlySummary(isCompareActive ? compareSummaryData : null);
+          setCompareMonthlySummary(compareSummaryData);
+
+          if (voucherData && mfrom && mto) {
+            setVouchers(voucherData || []);
+            setSelectedMonth({ from_date: mfrom, to_date: mto, month_name: mname || 'Vouchers' });
+            setViewMode('vouchers');
+          } else {
+            setSelectedMonth(null);
+            setVouchers([]);
+            setViewMode('summary');
+          }
         })
         .catch(() => {
           setMonthlySummary(null);
           setCompareMonthlySummary(null);
+          setVouchers([]);
+          setViewMode('summary');
         })
         .finally(() => setLoading(false));
 
     } else if (groupName && groupName !== 'Group Cash Flow') {
       // Level 3: Group Cash Flow Breakdown
       setNavStack(['Group Cash Flow', groupName]);
-      setSelectedLedger(null);
-      setMonthlySummary(null);
-      setCompareMonthlySummary(null);
-      setSelectedMonth(null);
-      setVouchers([]);
-      setViewMode('group');
+      if (!mfrom || !mto) {
+        setSelectedLedger(null);
+        setMonthlySummary(null);
+        setCompareMonthlySummary(null);
+        setSelectedMonth(null);
+        setVouchers([]);
+        setViewMode('group');
+      }
     } else {
       // Level 2: Top-level Cash Flow List
       setNavStack(['Group Cash Flow']);
-      setSelectedLedger(null);
-      setMonthlySummary(null);
-      setCompareMonthlySummary(null);
-      setSelectedMonth(null);
-      setVouchers([]);
-      setViewMode('group');
+      if (!mfrom || !mto) {
+        setSelectedLedger(null);
+        setMonthlySummary(null);
+        setCompareMonthlySummary(null);
+        setSelectedMonth(null);
+        setVouchers([]);
+        setViewMode('group');
+      }
     }
-  }, [isOpen, groupName, ledgerName, selectedCompany, fromDate, toDate, compareFromDate, compareToDate, isCompareActive]);
+
+  }, [isOpen, groupName, ledgerName, selectedCompany, fromDate, toDate, compareFromDate, compareToDate, isCompareActive, searchParams]);
+
 
   const currentGroup = navStack[navStack.length - 1];
 
@@ -215,10 +260,19 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
     if (!selectedCompany || !selectedLedger) return;
     const fromDateStr = monthEntry.from_date || monthEntry.itemA?.from_date || monthEntry.itemB?.from_date;
     const toDateStr = monthEntry.to_date || monthEntry.itemA?.to_date || monthEntry.itemB?.to_date;
+    const monthName = monthEntry.month_name || monthEntry.itemA?.month_name || monthEntry.itemB?.month_name || '';
     if (!fromDateStr || !toDateStr) return;
 
     setSelectedMonth(monthEntry);
     setViewMode('vouchers');
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set('mfrom', fromDateStr);
+      next.set('mto', toDateStr);
+      if (monthName) next.set('mname', monthName);
+      return next;
+    }, { replace: true });
+
     setLoading(true);
     try {
       const data = await api.fetchLedgerVouchers(
@@ -240,16 +294,31 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
       setSelectedMonth(null);
       setVouchers([]);
       setViewMode('summary');
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('mfrom');
+        next.delete('mto');
+        next.delete('mname');
+        return next;
+      }, { replace: true });
     } else if (viewMode === 'summary') {
       setSelectedLedger(null);
       setMonthlySummary(null);
       setViewMode('group');
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete('mfrom');
+        next.delete('mto');
+        next.delete('mname');
+        return next;
+      }, { replace: true });
     } else if (navStack.length > 1) {
       setNavStack(navStack.slice(0, -1));
     } else {
       onClose();
     }
   };
+
 
   if (!isOpen) return null;
 

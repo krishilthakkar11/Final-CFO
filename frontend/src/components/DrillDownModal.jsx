@@ -50,19 +50,20 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
   } = useDashboard();
   
   // Navigation stack: elements can be string group names
-  const [navStack, setNavStack] = useState([]);
+  const [navStack, setNavStack] = useState(() => groupName ? [groupName] : []);
   
   // View states: 'group' | 'summary' | 'vouchers'
-  const [viewMode, setViewMode] = useState('group');
+  const [viewMode, setViewMode] = useState(() => ledgerName ? 'summary' : 'group');
   
   // Group level state
   const [breakdown, setBreakdown] = useState([]);
   const [compareBreakdown, setCompareBreakdown] = useState([]);
   
   // Monthly summary level state
-  const [selectedLedger, setSelectedLedger] = useState(null);
+  const [selectedLedger, setSelectedLedger] = useState(() => ledgerName || null);
   const [monthlySummary, setMonthlySummary] = useState(null);
   const [compareMonthlySummary, setCompareMonthlySummary] = useState(null);
+
   
   // Voucher level state
   const [selectedMonth, setSelectedMonth] = useState(null);
