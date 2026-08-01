@@ -772,8 +772,9 @@ class PDFReportGenerator:
         
         # P&L Account
         pl_details = bs.get("pl_details", {})
-        if pl_details:
-            liab_rows.append(["Profit & Loss A/c", format_inr(pl_details.get("closing_balance", 0))])
+        pl_closing = pl_details.get("closing_balance", 0) if pl_details else 0
+        if pl_details and pl_closing >= 0:
+            liab_rows.append(["Profit & Loss A/c", format_inr(pl_closing)])
             liab_bold.append(row_idx)
             row_idx += 1
             liab_rows.append(["    Opening Balance", format_inr(pl_details.get("opening_balance", 0))])
@@ -813,6 +814,17 @@ class PDFReportGenerator:
                     format_inr(entry.get("closing_balance", 0))
                 ])
                 row_idx += 1
+        
+        if pl_details and pl_closing < 0:
+            asset_rows.append(["Profit & Loss A/c", format_inr(abs(pl_closing))])
+            asset_bold.append(row_idx)
+            row_idx += 1
+            asset_rows.append(["    Opening Balance", format_inr(pl_details.get("opening_balance", 0))])
+            row_idx += 1
+            asset_rows.append(["    Current Period P&L", format_inr(pl_details.get("current_period", 0))])
+            row_idx += 1
+            asset_rows.append(["    Less: Transferred", format_inr(pl_details.get("less_transferred", 0))])
+            row_idx += 1
         
         # Total Assets
         asset_rows.append(["TOTAL ASSETS", format_inr(bs.get("total_assets", 0))])
@@ -1305,7 +1317,11 @@ class CompareReportGenerator:
         
         pl_a = bsa.get("pl_details", {}).get("closing_balance", 0)
         pl_b = bsb.get("pl_details", {}).get("closing_balance", 0) if bsb else 0
-        items.append(("Profit & Loss A/c", pl_a, pl_b))
+        
+        pl_a_liab = pl_a if pl_a >= 0 else 0
+        pl_b_liab = pl_b if pl_b >= 0 else 0
+        items.append(("Profit & Loss A/c", pl_a_liab, pl_b_liab))
+        
         items.append(("TOTAL LIABILITIES", bsa.get("total_liabilities", 0),
                        bsb.get("total_liabilities", 0) if bsb else 0, True))
         
@@ -1320,6 +1336,11 @@ class CompareReportGenerator:
         
         for name in all_asset_names:
             items.append((name, asset_a.get(name, 0), asset_b.get(name, 0)))
+            
+        pl_a_asset = abs(pl_a) if pl_a < 0 else 0
+        pl_b_asset = abs(pl_b) if pl_b < 0 else 0
+        items.append(("Profit & Loss A/c", pl_a_asset, pl_b_asset))
+        
         items.append(("TOTAL ASSETS", bsa.get("total_assets", 0),
                        bsb.get("total_assets", 0) if bsb else 0, True))
         

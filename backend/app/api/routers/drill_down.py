@@ -1148,8 +1148,7 @@ def get_balance_sheet(
     # 1. Fetch child breakdowns for Liabilities groups in 1 batch SQL query
     liab_groups = ["Capital Account", "Loans (Liability)", "Current Liabilities", "Suspense A/c"]
     liab_batch = analytics_service.get_multi_group_breakdown_batch(db, company_id, liab_groups, to_date, from_date)
-    liabilities_sections = []
-    total_liabilities = 0.0
+    raw_liab_sections = []
 
     for gname in liab_groups:
         children = liab_batch.get(gname, [])
@@ -1167,15 +1166,7 @@ def get_balance_sheet(
                     closing_balance=disp_bal
                 )
             )
-            
-        total_liabilities += group_total
-        liabilities_sections.append(
-            BalanceSheetGroupEntry(
-                name=gname,
-                total_value=group_total,
-                entries=entries
-            )
-        )
+        raw_liab_sections.append((gname, group_total, entries))
 
     # 2. Dynamic Profit & Loss A/c calculation
     pl_opening = 0.0
@@ -1197,7 +1188,6 @@ def get_balance_sheet(
     }).scalar() or 0.0)
     
     pl_closing = pl_opening + pl_current - pl_transferred
-    total_liabilities += pl_closing
     
     pl_details = BalanceSheetPLDetails(
         opening_balance=pl_opening,
@@ -1209,8 +1199,7 @@ def get_balance_sheet(
     # 3. Fetch child breakdowns for Assets groups in 1 batch SQL query
     assets_groups = ["Fixed Assets", "Investments", "Current Assets", "Branch / Divisions", "Misc. Expenses (Asset)"]
     assets_batch = analytics_service.get_multi_group_breakdown_batch(db, company_id, assets_groups, to_date, from_date)
-    assets_sections = []
-    total_assets = 0.0
+    raw_asset_sections = []
 
     for gname in assets_groups:
         children = assets_batch.get(gname, [])
@@ -1238,16 +1227,72 @@ def get_balance_sheet(
                     closing_balance=disp_bal
                 )
             )
+        raw_asset_sections.append((gname, group_total, entries))
 
-            
-        total_assets += group_total
-        assets_sections.append(
-            BalanceSheetGroupEntry(
-                name=gname,
-                total_value=group_total,
-                entries=entries
+    # Tally presentation rules: side-shift negative groups and P&L loss
+    liabilities_sections = []
+    assets_sections = []
+    total_liabilities = 0.0
+    total_assets = 0.0
+
+    for gname, group_total, entries in raw_liab_sections:
+        if group_total < 0:
+            pos_val = abs(group_total)
+            total_assets += pos_val
+            assets_sections.append(
+                BalanceSheetGroupEntry(
+                    name=gname,
+                    total_value=pos_val,
+                    entries=[
+                        BalanceSheetSectionEntry(
+                            name=e.name,
+                            is_group=e.is_group,
+                            closing_balance=abs(e.closing_balance)
+                        ) for e in entries
+                    ]
+                )
             )
-        )
+        else:
+            total_liabilities += group_total
+            liabilities_sections.append(
+                BalanceSheetGroupEntry(
+                    name=gname,
+                    total_value=group_total,
+                    entries=entries
+                )
+            )
+
+    for gname, group_total, entries in raw_asset_sections:
+        if group_total < 0:
+            pos_val = abs(group_total)
+            total_liabilities += pos_val
+            liabilities_sections.append(
+                BalanceSheetGroupEntry(
+                    name=gname,
+                    total_value=pos_val,
+                    entries=[
+                        BalanceSheetSectionEntry(
+                            name=e.name,
+                            is_group=e.is_group,
+                            closing_balance=abs(e.closing_balance)
+                        ) for e in entries
+                    ]
+                )
+            )
+        else:
+            total_assets += group_total
+            assets_sections.append(
+                BalanceSheetGroupEntry(
+                    name=gname,
+                    total_value=group_total,
+                    entries=entries
+                )
+            )
+
+    if pl_closing < 0:
+        total_assets += abs(pl_closing)
+    else:
+        total_liabilities += pl_closing
 
     return BalanceSheetResponse(
         liabilities=liabilities_sections,
