@@ -188,8 +188,10 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
     setLoading(true);
     setBreakdown([]);
     setCompareBreakdown([]);
+    api.clearClientCache();
 
     const queryGroup = currentGroup === 'Group Cash Flow' ? null : currentGroup;
+
 
     const fetches = [
       api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, fromDate, toDate, showZeroBalance)

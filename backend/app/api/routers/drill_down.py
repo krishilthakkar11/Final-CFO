@@ -360,31 +360,31 @@ def get_group_breakdown(
     results = []
     for sg in subgroups:
         sg_leds = list(sg_ledger_map.get(sg.name, set()))
-        if sg_leds or sg.name == "Stock-in-Hand":
-            if sg.name == "Stock-in-Hand":
-                if is_integrated:
-                    closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
-                else:
-                    closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
-                net_tx = 0.0
+        if sg.name == "Stock-in-Hand":
+            if is_integrated:
+                closing_bal = analytics_service.get_stock_items_balance(db, company_id, to_date)
             else:
-                deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in sg_leds)
-                cred = sum(mv_map.get(l, (0.0, 0.0))[1] for l in sg_leds)
-                net_tx = deb - cred
-                if is_pl_context:
-                    closing_bal = net_tx
-                else:
-                    closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date)
-            
-            results.append(
-                LedgerBreakdownEntry(
-                    ledger_name=sg.name,
-                    group_name=group_name,
-                    is_group=True,
-                    net_transactions=net_tx,
-                    closing_balance=closing_bal
-                )
+                closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date) if sg_leds else 0.0
+            net_tx = 0.0
+        else:
+            deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in sg_leds) if sg_leds else 0.0
+            cred = sum(mv_map.get(l, (0.0, 0.0))[1] for l in sg_leds) if sg_leds else 0.0
+            net_tx = deb - cred
+            if is_pl_context:
+                closing_bal = net_tx
+            else:
+                closing_bal = analytics_service.get_ledger_balance(db, company_id, sg_leds, to_date, from_date) if sg_leds else 0.0
+        
+        results.append(
+            LedgerBreakdownEntry(
+                ledger_name=sg.name,
+                group_name=group_name,
+                is_group=True,
+                net_transactions=net_tx,
+                closing_balance=closing_bal
             )
+        )
+
 
     # 5. Process direct child ledgers
     if direct_ledger_names:

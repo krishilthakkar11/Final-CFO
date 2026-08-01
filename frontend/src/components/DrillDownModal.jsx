@@ -133,8 +133,10 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
     setLoading(true);
     setBreakdown([]);
     setCompareBreakdown([]);
+    api.clearClientCache();
 
     const primary = api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, fromDate, toDate, showZeroBalance);
+
     const comparison = isCompareActive
       ? api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, compareFromDate, compareToDate, showZeroBalance)
       : Promise.resolve([]);

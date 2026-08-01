@@ -23,7 +23,7 @@ async function request(endpoint, params = {}, options = {}) {
   // Periodically check if company's sync version updated on backend
   if (isGet && compId && endpoint !== '/analytics/sync-version') {
     const lastChecked = lastSyncCheckTime.get(compId) || 0;
-    if (Date.now() - lastChecked > 15000) { // Throttle check to once per 15 seconds per company
+    if (Date.now() - lastChecked > 2000) { // Check every 2 seconds
       lastSyncCheckTime.set(compId, Date.now());
       try {
         const syncUrl = new URL(`${BASE_URL}/analytics/sync-version`);
@@ -33,7 +33,7 @@ async function request(endpoint, params = {}, options = {}) {
           const syncData = await syncRes.json();
           const serverLastSync = syncData?.last_sync_time;
           const knownLastSync = companySyncTimestamps.get(compId);
-          if (knownLastSync && serverLastSync && knownLastSync !== serverLastSync) {
+          if (knownLastSync !== undefined && serverLastSync && knownLastSync !== serverLastSync) {
             console.log(`⚡ [NEW SYNC DETECTED] Purging client cache for company ${compId}`);
             clientCache.clear();
           }
@@ -47,9 +47,10 @@ async function request(endpoint, params = {}, options = {}) {
     }
   }
 
-  // Return cached result instantly (0ms) - infinite TTL until purged by sync version or server restart
-  // (Do not serve cached empty arrays so stale empty responses are re-fetched from server)
-  if (isGet && clientCache.has(urlString)) {
+
+  // Return cached result instantly (0ms) for main workspace cards, but always fetch fresh live data for modal drilldowns
+  if (isGet && clientCache.has(urlString) && !endpoint.startsWith('/drill-down/')) {
+
     const cachedEntry = clientCache.get(urlString);
     const isEmptyArray = Array.isArray(cachedEntry?.data) && cachedEntry.data.length === 0;
     if (!isEmptyArray) {
@@ -177,6 +178,7 @@ export function primeClientCache(endpoint, params, data) {
 }
 
 export async function fetchWorkspaceWarmup(companyId, fromDate, toDate) {
+
   const data = await request('/analytics/workspace-warmup', {
     company_id: companyId,
     from_date: fromDate,

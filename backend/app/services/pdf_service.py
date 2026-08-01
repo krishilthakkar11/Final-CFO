@@ -69,7 +69,7 @@ def format_inr(value: float, decimals: int = 2) -> str:
     
     dec_part = ""
     if decimals > 0:
-        dec_part = f".{abs_val % 1:.{decimals}f}"[1:]  # Get .XX part
+        dec_part = "." + f"{abs_val:.{decimals}f}".split(".")[1]  # Get .XX part
     
     # Indian grouping: last 3 digits, then groups of 2
     if len(int_part) <= 3:

@@ -462,42 +462,46 @@ def run_sync():
                 
                 print(f"  Fetching Ledgers in alphabetical batches...")
                 total_ledgers_synced = 0
-                all_synced_ledger_names = []
+                all_tally_master_names = []
+                try:
+                    from lxml import etree
+                    from app.services.tally_parser import clean_xml
+                    master_xml = tally_client.fetch_ledgers(comp.name)
+                    master_root = etree.fromstring(clean_xml(master_xml).encode('utf-8'))
+                    for node in master_root.xpath("//LEDGER"):
+                        name_node = node.find("NAME")
+                        name = name_node.text.strip() if name_node is not None and name_node.text else node.get("NAME")
+                        if name:
+                            name = name.strip()
+                        if name:
+                            all_tally_master_names.append(name)
+                except Exception as ex:
+                    print(f"  Notice: Master name extraction error: {ex}")
+
+
+
+
+                # Save ledgers via alphabetical batches
                 for label, chars in batches:
                     print(f"    Batch '{label}' ...", end=" ", flush=True)
-                    ledgers_xml = tally_client.fetch_ledgers(comp.name, reference_date=latest_vch_date, filter_chars=chars)
-                    
-                    # Parse names from XML so we can mark deletions once at the end
-                    from lxml import etree
-                    try:
-                        root = etree.fromstring(tally_parser.clean_xml(ledgers_xml).encode('utf-8'))
-                        batch_names = []
-                        for node in root.xpath("//LEDGER"):
-                            n = node.find("NAME")
-                            if n is not None and n.text:
-                                batch_names.append(n.text.strip())
-                            elif node.get("NAME"):
-                                batch_names.append(node.get("NAME").strip())
-                        all_synced_ledger_names.extend(batch_names)
-                    except Exception:
-                        pass
-                        
-                    # Save ledgers without triggering immediate deletion checks
+                    ledgers_xml = tally_client.fetch_ledgers(comp.name, filter_chars=chars)
                     count = execute_on_all_dbs(db_sessions, tally_parser.parse_and_store_ledgers, comp.company_id, ledgers_xml, False)
                     total_ledgers_synced += count
                     print(f"{count} ledgers")
                 
-                # Perform the single is_deleted update at the end across all target DBs
-                if all_synced_ledger_names:
+                # Perform soft-deletion update across all target DBs using complete master name list
+                if all_tally_master_names:
                     for _, target_db in db_sessions:
                         try:
                             target_db.query(Ledger).filter(
                                 Ledger.company_id == comp.company_id,
-                                Ledger.name.notin_(all_synced_ledger_names)
+                                Ledger.name.notin_(all_tally_master_names)
                             ).update({"is_deleted": True}, synchronize_session=False)
                             target_db.commit()
-                        except Exception:
-                            pass
+                        except Exception as ex:
+                            print(f"  Notice: Ledger deletion update error: {ex}")
+
+
                 print(f"  * Successfully synchronized {total_ledgers_synced} Ledgers total.")
             else:
                 # Original single-query ledger sync
@@ -550,10 +554,11 @@ def run_sync():
                 import urllib.request
                 local_url = f"http://localhost:8000/api/v1/analytics/clear-cache?company_id={comp.company_id}"
                 req = urllib.request.Request(local_url, method="POST")
-                with urllib.request.urlopen(req, timeout=2):
+                with urllib.request.urlopen(req, timeout=10):
                     print(f"  * Localhost backend cache cleared for {comp.name}.")
-            except Exception:
-                pass
+            except Exception as ex:
+                print(f"  Notice: Could not clear localhost cache: {ex}")
+
 
             trigger_background_precompute(str(comp.company_id))
             print(f"  * Background pre-computation triggered for {comp.name}.")

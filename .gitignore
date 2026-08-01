@@ -12,10 +12,17 @@ backend/scratch/
 
 # Local builds and zips
 dist/
+build/
+tally_agent/dist/
+tally_agent/build/
+*.log
 node_modules/
 *.zip
 *.tar.gz
 
+
 # OS specific files
 .DS_Store
 Thumbs.db
+.vscode/
+

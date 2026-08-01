@@ -162,12 +162,8 @@ export default function Overview({ activeModal }) {
       } else {
         handleBaseModalClose();
       }
-    } else {
-      if (location.key !== 'default') {
-        navigate(-1);
-      }
     }
-  }, [activeModal, handleDrilldownModalClose, handleBaseModalClose, location.key, navigate]);
+  }, [activeModal, handleDrilldownModalClose, handleBaseModalClose]);
 
   useTallyKeyboardShortcuts({ onEscape: handleEscapeKey, activeModal });
 
@@ -195,49 +191,49 @@ export default function Overview({ activeModal }) {
 
   const handleDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/groups/${slugify(groupName)}`), { replace: true });
+      navigate(buildContextUrl(`/groups/${slugify(groupName)}`));
     }
   };
 
   const handleDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
+      navigate(buildContextUrl(`/ledgers/${encodeURIComponent(ledgerName)}`));
     }
   };
 
   const handleCFDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/cash-flow/groups/${slugify(groupName)}`), { replace: true });
+      navigate(buildContextUrl(`/cash-flow/groups/${slugify(groupName)}`));
     }
   };
 
   const handleCFDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/cash-flow/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
+      navigate(buildContextUrl(`/cash-flow/ledgers/${encodeURIComponent(ledgerName)}`));
     }
   };
 
   const handlePLDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/profit-loss/groups/${slugify(groupName)}`), { replace: true });
+      navigate(buildContextUrl(`/profit-loss/groups/${slugify(groupName)}`));
     }
   };
 
   const handlePLDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/profit-loss/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
+      navigate(buildContextUrl(`/profit-loss/ledgers/${encodeURIComponent(ledgerName)}`));
     }
   };
 
   const handleBSDrillGroup = (groupName) => {
     if (groupName) {
-      navigate(buildContextUrl(`/balance-sheet/groups/${slugify(groupName)}`), { replace: true });
+      navigate(buildContextUrl(`/balance-sheet/groups/${slugify(groupName)}`));
     }
   };
 
   const handleBSDrillLedger = (ledgerName) => {
     if (ledgerName) {
-      navigate(buildContextUrl(`/balance-sheet/ledgers/${encodeURIComponent(ledgerName)}`), { replace: true });
+      navigate(buildContextUrl(`/balance-sheet/ledgers/${encodeURIComponent(ledgerName)}`));
     }
   };
 
