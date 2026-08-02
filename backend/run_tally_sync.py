@@ -28,13 +28,13 @@ from app.models.stock_entry import StockEntry
 
 # How far back to go when syncing a brand new company for the first time.
 # Change this if you have companies with data older than 2010.
-BATCH_SYNC_START_YEAR = 2020
+BATCH_SYNC_START_YEAR = 2022
 
 
 # Batch size in months for fetching vouchers.
 # Options: 1 (monthly), 3 (quarterly), 6 (half-yearly), 12 (yearly).
 # Smaller batches prevent Tally from crashing on large companies.
-BATCH_SIZE_MONTHS = 1
+BATCH_SIZE_MONTHS = 12
 
 
 # Toggle to batch ledger sync alphabetically. Set to True to prevent Tally Prime crashes on large ledger sets (2000+).
@@ -115,8 +115,17 @@ def run_sync():
         print("Tally Response received successfully. Registering companies...")
         
         # Step 2: Parse XML and register companies in all active databases
-        companies = []
         company_id_map = {}
+        # Pre-populate company_id_map from any database that already has companies registered
+        for label, db in db_sessions:
+            try:
+                for existing_comp in db.query(Company).all():
+                    if existing_comp.name and existing_comp.name not in company_id_map:
+                        company_id_map[existing_comp.name] = str(existing_comp.company_id)
+            except Exception:
+                pass
+
+        companies = []
         for label, db in db_sessions:
             comps = tally_parser.parse_and_register_companies(db, raw_xml, company_id_map=company_id_map)
             if not companies:

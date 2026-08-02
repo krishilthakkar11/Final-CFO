@@ -103,11 +103,24 @@ def run_sync():
         print("Tally Response received successfully. Registering companies...")
         
         # Step 2: Parse XML and register companies in all active databases
+        company_id_map = {}
+        # Pre-populate company_id_map from any database that already has companies registered
+        for label, db in db_sessions:
+            try:
+                for existing_comp in db.query(Company).all():
+                    if existing_comp.name and existing_comp.name not in company_id_map:
+                        company_id_map[existing_comp.name] = str(existing_comp.company_id)
+            except Exception:
+                pass
+
         companies = []
         for label, db in db_sessions:
-            comps = tally_parser.parse_and_register_companies(db, raw_xml)
+            comps = tally_parser.parse_and_register_companies(db, raw_xml, company_id_map=company_id_map)
             if not companies:
                 companies = comps
+            for c in comps:
+                if c.name not in company_id_map:
+                    company_id_map[c.name] = str(c.company_id)
         
         print("\n--- BEGINNING MASTER DATA SYNC ---")
         for comp in companies:
