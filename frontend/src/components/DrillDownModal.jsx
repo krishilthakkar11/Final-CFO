@@ -130,10 +130,10 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
   // Fetch group breakdown whenever navigation stack or zero-balance filter changes
   useEffect(() => {
     if (!isOpen || !currentGroup || !selectedCompany || viewMode !== 'group') return;
-    setLoading(true);
-    setBreakdown([]);
-    setCompareBreakdown([]);
-    api.clearClientCache();
+    
+    if (!breakdown || breakdown.length === 0) {
+      setLoading(true);
+    }
 
     const primary = api.fetchGroupBreakdown(selectedCompany.company_id, currentGroup, fromDate, toDate, showZeroBalance);
 
@@ -143,8 +143,8 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
 
     Promise.all([primary, comparison])
       .then(([resA, resB]) => {
-        setBreakdown(resA);
-        setCompareBreakdown(resB);
+        setBreakdown(resA || []);
+        setCompareBreakdown(resB || []);
       })
       .catch(() => {
         setBreakdown([]);

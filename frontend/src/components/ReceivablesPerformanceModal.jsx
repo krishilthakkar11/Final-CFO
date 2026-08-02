@@ -41,9 +41,10 @@ export default function ReceivablesPerformanceModal({ isOpen, onClose, onDrillLe
 
   useEffect(() => {
     if (!isOpen || !selectedCompany) return;
-    setLoading(true);
-    setData([]);
-    setCompareData([]);
+
+    if (!data || data.length === 0) {
+      setLoading(true);
+    }
 
     const primary = api.fetchReceivablesPaymentPerformance(selectedCompany.company_id, fromDate, toDate);
     const comparison = isCompareActive
@@ -52,8 +53,8 @@ export default function ReceivablesPerformanceModal({ isOpen, onClose, onDrillLe
 
     Promise.all([primary, comparison])
       .then(([resA, resB]) => {
-        setData(resA);
-        setCompareData(resB);
+        setData(resA || []);
+        setCompareData(resB || []);
       })
       .catch(() => {
         setData([]);

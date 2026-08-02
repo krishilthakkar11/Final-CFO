@@ -48,9 +48,8 @@ async function request(endpoint, params = {}, options = {}) {
   }
 
 
-  // Return cached result instantly (0ms) for main workspace cards, but always fetch fresh live data for modal drilldowns
-  if (isGet && clientCache.has(urlString) && !endpoint.startsWith('/drill-down/')) {
-
+  // Return cached result instantly (0ms) for main workspace cards and modal drilldowns
+  if (isGet && clientCache.has(urlString)) {
     const cachedEntry = clientCache.get(urlString);
     const isEmptyArray = Array.isArray(cachedEntry?.data) && cachedEntry.data.length === 0;
     if (!isEmptyArray) {

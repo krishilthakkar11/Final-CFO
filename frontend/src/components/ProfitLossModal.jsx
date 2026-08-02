@@ -41,16 +41,11 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
   const [expanded, setExpanded] = useState({});
 
   useEffect(() => {
-    if (!isOpen || !selectedCompany) {
-      setData(null);
-      setCompareData(null);
-      setExpanded({});
-      return;
+    if (!isOpen || !selectedCompany) return;
+
+    if (!data) {
+      setLoading(true);
     }
-    setLoading(true);
-    setData(null);
-    setCompareData(null);
-    setExpanded({});
 
     const primaryPromise = api.fetchProfitLossBreakdown(selectedCompany.company_id, fromDate, toDate);
     const comparisonPromise = isCompareActive

@@ -185,13 +185,12 @@ export default function CashFlowDrillDownModal({ isOpen, onClose, groupName, led
   // Fetch group breakdown whenever navigation stack or zero balance filter changes
   useEffect(() => {
     if (!isOpen || !selectedCompany || viewMode !== 'group') return;
-    setLoading(true);
-    setBreakdown([]);
-    setCompareBreakdown([]);
-    api.clearClientCache();
+    
+    if (!breakdown || breakdown.length === 0) {
+      setLoading(true);
+    }
 
     const queryGroup = currentGroup === 'Group Cash Flow' ? null : currentGroup;
-
 
     const fetches = [
       api.fetchCashFlowBreakdown(selectedCompany.company_id, queryGroup, fromDate, toDate, showZeroBalance)
