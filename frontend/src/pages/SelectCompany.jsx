@@ -12,7 +12,9 @@ export default function SelectCompany() {
   const [searchQuery, setSearchQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const dropdownRef = useRef(null);
+  const itemRefs = useRef([]);
 
   const avatar = user?.avatar_url || localStorage.getItem('user_avatar') || null;
   const [showMenu, setShowMenu] = useState(false);
@@ -68,6 +70,11 @@ export default function SelectCompany() {
     }
   };
 
+  // Filter companies based on search
+  const filtered = companies.filter((c) =>
+    c.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
   // Close dropdown on click outside
   useEffect(() => {
     function handleClickOutside(event) {
@@ -78,6 +85,25 @@ export default function SelectCompany() {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Update highlighted index when search query changes or dropdown opens
+  useEffect(() => {
+    if (filtered.length > 0 && isOpen) {
+      setHighlightedIndex(0);
+    } else {
+      setHighlightedIndex(-1);
+    }
+  }, [searchQuery, isOpen, companies.length]);
+
+  // Smoothly scroll highlighted item into view
+  useEffect(() => {
+    if (isOpen && highlightedIndex >= 0 && itemRefs.current[highlightedIndex]) {
+      itemRefs.current[highlightedIndex].scrollIntoView({
+        block: 'nearest',
+        behavior: 'smooth',
+      });
+    }
+  }, [highlightedIndex, isOpen]);
 
   const handleSelect = (company) => {
     setSelected(company);
@@ -97,10 +123,36 @@ export default function SelectCompany() {
     navigate('/login');
   };
 
-  // Filter companies based on search
-  const filtered = companies.filter((c) =>
-    c.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const handleKeyDown = (e) => {
+    if (!isOpen) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        setIsOpen(true);
+        setHighlightedIndex(0);
+        e.preventDefault();
+      } else if (e.key === 'Enter' && selected) {
+        handleLaunch();
+      }
+      return;
+    }
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev < filtered.length - 1 ? prev + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHighlightedIndex((prev) => (prev > 0 ? prev - 1 : filtered.length - 1));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (highlightedIndex >= 0 && highlightedIndex < filtered.length) {
+        handleSelect(filtered[highlightedIndex]);
+      } else if (selected) {
+        handleLaunch();
+      }
+    } else if (e.key === 'Escape') {
+      setIsOpen(false);
+    }
+  };
+
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans select-none relative overflow-hidden">
@@ -278,6 +330,7 @@ export default function SelectCompany() {
                     }
                   }}
                   onFocus={() => setIsOpen(true)}
+                  onKeyDown={handleKeyDown}
                   placeholder="Type to search e.g. AUM INFRA"
                   className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl pl-11 pr-10 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans shadow-sm"
                 />
@@ -300,40 +353,68 @@ export default function SelectCompany() {
                 </div>
               </div>
 
-              {/* Search results dropdown panel */}
+              {/* Search results dropdown panel with custom scrollbar */}
               {isOpen && (
-                <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-xl z-50 max-h-[260px] overflow-y-auto font-sans">
-                  {filtered.length > 0 ? (
-                    filtered.map((c) => (
-                      <div
-                        key={c.company_id}
-                        onClick={() => handleSelect(c)}
-                        className={`px-4 py-3.5 text-sm border-b border-slate-50 last:border-b-0 cursor-pointer transition-colors flex items-center justify-between ${
-                          selected?.company_id === c.company_id
-                            ? 'bg-sky-50 text-[#0d253d] font-semibold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3">
-                          <svg className={`w-4 h-4 ${selected?.company_id === c.company_id ? 'text-[#0d253d]' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2-2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                          </svg>
-                          <span>{c.name}</span>
-                        </div>
-                        {selected?.company_id === c.company_id && (
-                          <svg className="w-4 h-4 text-[#0d253d] animate-pulse" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          </svg>
-                        )}
+                <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden font-sans">
+                  <div className="max-h-[260px] overflow-y-auto custom-dropdown-scrollbar">
+                    {filtered.length > 0 ? (
+                      filtered.map((c, index) => {
+                        const isHighlighted = index === highlightedIndex;
+                        const isSelected = selected?.company_id === c.company_id;
+                        return (
+                          <div
+                            key={c.company_id}
+                            ref={(el) => (itemRefs.current[index] = el)}
+                            onClick={() => handleSelect(c)}
+                            onMouseEnter={() => setHighlightedIndex(index)}
+                            className={`px-4 py-3.5 text-sm border-b border-slate-50 last:border-b-0 cursor-pointer transition-colors flex items-center justify-between ${
+                              isHighlighted
+                                ? 'bg-sky-100/90 text-[#0d253d] font-semibold border-l-4 border-[#0d253d]'
+                                : isSelected
+                                ? 'bg-sky-50 text-[#0d253d] font-semibold'
+                                : 'text-slate-700 hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <svg className={`w-4 h-4 ${isSelected || isHighlighted ? 'text-[#0d253d]' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2-2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                              </svg>
+                              <span>{c.name}</span>
+                            </div>
+                            {isSelected ? (
+                              <svg className="w-4 h-4 text-[#0d253d]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                              </svg>
+                            ) : isHighlighted ? (
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-200/80 px-1.5 py-0.5 rounded">
+                                Press ↵
+                              </span>
+                            ) : null}
+                          </div>
+                        );
+                      })
+                    ) : (
+                      <div className="px-4 py-6 text-center text-slate-400 text-xs italic">
+                        No matching company workspaces found
                       </div>
-                    ))
-                  ) : (
-                    <div className="px-4 py-6 text-center text-slate-400 text-xs italic">
-                      No matching company workspaces found
+                    )}
+                  </div>
+                  {filtered.length > 0 && (
+                    <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-100 text-[11px] font-medium text-slate-400 flex items-center justify-between">
+                      <span className="flex items-center gap-1">
+                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↑</kbd>
+                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↓</kbd>
+                        to navigate
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↵ Enter</kbd>
+                        to select
+                      </span>
                     </div>
                   )}
                 </div>
               )}
+
             </div>
 
             {/* Launch Workspace Button */}
