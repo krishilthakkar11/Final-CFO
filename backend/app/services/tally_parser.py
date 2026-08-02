@@ -123,8 +123,6 @@ class TallyParser:
                     company.is_integrated = is_integrated
                     company.start_date = start_date
                     company.last_sync_time = datetime.datetime.now(datetime.timezone.utc)
-                    if target_company_id and str(company.company_id) != str(target_company_id):
-                        company.company_id = target_company_id
                     print(f"Updating existing company: {name} (ID: {company.company_id})")
                 else:
                     # Insert new company
