@@ -519,13 +519,13 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
                         <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-[#475569] truncate">
                           {formatNettAmount(summaryTotalNetA)}
                         </td>
-                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-slate-400 truncate">
+                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-sky-600 font-medium truncate">
                           {formatNettAmount(summaryTotalNetB)}
                         </td>
                         <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-tally-rose font-semibold truncate">
                           {formatNettAmount(summaryFinalClosingA)}
                         </td>
-                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-slate-400 font-semibold truncate">
+                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-sky-600 font-semibold truncate">
                           {formatNettAmount(summaryFinalClosingB)}
                         </td>
                         <td className={`p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] ${getVariance(summaryFinalClosingA, summaryFinalClosingB).className} truncate`}>
@@ -711,7 +711,7 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
                           <td className="p-4 text-sm border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] text-tally-rose font-semibold border-r border-[#e3e8ee]/30 truncate">
                             {formatNettAmount(item.closing_balance)}
                           </td>
-                          <td className="p-4 text-sm border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] text-slate-400 font-medium border-r border-[#e3e8ee]/30 truncate">
+                          <td className="p-4 text-sm border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] text-sky-600 font-medium border-r border-[#e3e8ee]/30 truncate">
                             {compItem ? formatNettAmount(compItem.closing_balance) : '—'}
                           </td>
                           <td className={`p-4 text-sm border-b border-[#e3e8ee] text-right font-sans tabular-nums tracking-[-0.2px] ${varCell.className} truncate`}>
@@ -751,7 +751,7 @@ export default function DrillDownModal({ isOpen, onClose, groupName, ledgerName,
                         <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-tally-rose font-semibold border-r border-[#e3e8ee]/30 truncate">
                           {formatNettAmount(totalClosingA)}
                         </td>
-                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-slate-400 font-semibold border-r border-[#e3e8ee]/30 truncate">
+                        <td className="p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] text-sky-600 font-semibold border-r border-[#e3e8ee]/30 truncate">
                           {formatNettAmount(totalClosingB)}
                         </td>
                         <td className={`p-4 text-sm text-right font-sans tabular-nums tracking-[-0.2px] ${getVariance(totalClosingA, totalClosingB).className} truncate`}>
