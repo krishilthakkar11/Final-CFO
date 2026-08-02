@@ -142,10 +142,10 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
             onDrillGroup(section.name);
           }}
         >
-          <span className={`${isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5`}>
+          <span className={`${isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5 min-w-0`}>
             {hasChildren && (
               <span 
-                className="text-xxs text-tally-muted transition-transform duration-100 p-1 hover:text-indigo-600" 
+                className="text-xxs text-tally-muted transition-transform duration-100 p-1 hover:text-indigo-600 shrink-0" 
                 style={{ transform: isExpanded ? 'rotate(90deg)' : 'rotate(0deg)' }}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -161,9 +161,9 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
           </span>
           {isCompareActive ? (
             <>
-              <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valA)}</span>
-              <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valB)}</span>
-              <span className={`col-span-2 text-right font-sans tabular-nums ${varCell.className}`}>{varCell.text}</span>
+              <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valA)}</span>
+              <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valB)}</span>
+              <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${varCell.className} whitespace-nowrap overflow-hidden text-ellipsis`}>{varCell.text}</span>
             </>
           ) : (
             <span className="col-span-4 text-right font-sans tabular-nums">
@@ -189,12 +189,12 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                   className="grid grid-cols-12 py-1.5 px-2 text-xs text-tally-slate hover:bg-[#f8fafc] rounded cursor-pointer hover:underline"
                   onClick={() => handleItemClick(entry)}
                 >
-                  <span className={isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/30 pr-2' : 'col-span-8'}>{entry.name}</span>
+                  <span className={isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/30 pr-2 truncate' : 'col-span-8'}>{entry.name}</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entry.closing_balance)}</span>
-                      <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entryValB)}</span>
-                      <span className={`col-span-2 text-right font-sans tabular-nums ${entryVar.className}`}>{entryVar.text}</span>
+                      <span className="col-span-3 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entry.closing_balance)}</span>
+                      <span className="col-span-3 text-right font-sans tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entryValB)}</span>
+                      <span className={`col-span-2 text-right font-sans tabular-nums ${entryVar.className} whitespace-nowrap overflow-hidden text-ellipsis`}>{entryVar.text}</span>
                     </>
                   ) : (
                     <span className="col-span-4 text-right font-sans tabular-nums">{formatTallyNumber(entry.closing_balance)}</span>
@@ -245,16 +245,16 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
           </div>
         ) : data ? (
           <div className="flex flex-col flex-1 border border-[#e3e8ee] rounded-lg overflow-x-auto bg-[#f8fafc]">
-            <div className="grid grid-cols-2 divide-x divide-[#e3e8ee] flex-1 min-w-[1000px]">
+            <div className={`grid grid-cols-2 divide-x divide-[#e3e8ee] flex-1 ${isCompareActive ? 'min-w-[1350px]' : 'min-w-[1000px]'}`}>
               
               {/* LIABILITIES SIDE */}
               <div className="flex flex-col bg-white">
                 <div className="grid grid-cols-12 bg-[#f1f5f9] px-4 py-2 border-b border-[#e3e8ee] select-none text-xxs font-bold text-tally-muted uppercase tracking-[0.8px]">
-                  <div className={isCompareActive ? 'col-span-6 border-r border-slate-300 pr-2' : 'col-span-8'}>Liabilities</div>
+                  <div className={isCompareActive ? 'col-span-4 border-r border-slate-300 pr-2' : 'col-span-8'}>Liabilities</div>
                   {isCompareActive ? (
                     <>
-                      <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period A</div>
-                      <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period B</div>
+                      <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period A</div>
+                      <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period B</div>
                       <div className="col-span-2 text-right">Var %</div>
                     </>
                   ) : (
@@ -271,21 +271,21 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                       className="grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded cursor-pointer hover:bg-[#f1f5f9] text-[#0d253d]"
                       onClick={() => toggleExpand('Profit & Loss A/c')}
                     >
-                      <span className={`${isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5`}>
-                        <span className="text-xxs text-tally-muted transition-transform duration-100" style={{ transform: !!expanded['Profit & Loss A/c'] ? 'rotate(90deg)' : 'rotate(0deg)' }}>
+                      <span className={`${isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5 min-w-0`}>
+                        <span className="text-xxs text-tally-muted transition-transform duration-100 shrink-0" style={{ transform: !!expanded['Profit & Loss A/c'] ? 'rotate(90deg)' : 'rotate(0deg)' }}>
                           ▶
                         </span>
                         Profit & Loss A/c
                       </span>
                       {isCompareActive ? (
                         <>
-                          <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/60 pr-2">
+                          <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">
                             {formatTallyNumber(data.pl_details.closing_balance)}
                           </span>
-                          <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/60 pr-2">
+                          <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">
                             {compareData ? formatTallyNumber(compareData.pl_details.closing_balance) : '0.00'}
                           </span>
-                          <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.pl_details.closing_balance, compareData ? compareData.pl_details.closing_balance : 0).className}`}>
+                          <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.pl_details.closing_balance, compareData ? compareData.pl_details.closing_balance : 0).className}`}>
                             {getVariance(data.pl_details.closing_balance, compareData ? compareData.pl_details.closing_balance : 0).text}
                           </span>
                         </>
@@ -299,12 +299,12 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                     {!!expanded['Profit & Loss A/c'] && (
                       <div className="pl-6 border-l border-dashed border-[#e3e8ee] ml-3.5 my-1">
                         <div className="grid grid-cols-12 py-1.5 px-2 text-xs text-tally-slate">
-                          <span className={isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/30 pr-2' : 'col-span-8'}>Opening Balance</span>
+                          <span className={isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/30 pr-2 truncate' : 'col-span-8'}>Opening Balance</span>
                           {isCompareActive ? (
                             <>
-                              <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.opening_balance)}</span>
-                              <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.opening_balance) : '0.00'}</span>
-                              <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.pl_details.opening_balance, compareData ? compareData.pl_details.opening_balance : 0).className}`}>
+                              <span className="col-span-3 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.opening_balance)}</span>
+                              <span className="col-span-3 text-right font-sans tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.opening_balance) : '0.00'}</span>
+                              <span className={`col-span-2 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.pl_details.opening_balance, compareData ? compareData.pl_details.opening_balance : 0).className}`}>
                                 {getVariance(data.pl_details.opening_balance, compareData ? compareData.pl_details.opening_balance : 0).text}
                               </span>
                             </>
@@ -313,12 +313,12 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                           )}
                         </div>
                         <div className="grid grid-cols-12 py-1.5 px-2 text-xs text-tally-slate font-medium bg-[#f8fafc]">
-                          <span className={isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/30 pr-2' : 'col-span-8'}>Current Period (Net Profit)</span>
+                          <span className={isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/30 pr-2 truncate' : 'col-span-8'}>Current Period (Net Profit)</span>
                           {isCompareActive ? (
                             <>
-                              <span className="col-span-2 text-right font-sans tabular-nums text-tally-emerald border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.current_period)}</span>
-                              <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.current_period) : '0.00'}</span>
-                              <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.pl_details.current_period, compareData ? compareData.pl_details.current_period : 0).className}`}>
+                              <span className="col-span-3 text-right font-sans tabular-nums text-tally-emerald whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.current_period)}</span>
+                              <span className="col-span-3 text-right font-sans tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.current_period) : '0.00'}</span>
+                              <span className={`col-span-2 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.pl_details.current_period, compareData ? compareData.pl_details.current_period : 0).className}`}>
                                 {getVariance(data.pl_details.current_period, compareData ? compareData.pl_details.current_period : 0).text}
                               </span>
                             </>
@@ -327,12 +327,12 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                           )}
                         </div>
                         <div className="grid grid-cols-12 py-1.5 px-2 text-xs text-tally-slate">
-                          <span className={isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/30 pr-2' : 'col-span-8'}>Less: Transferred</span>
+                          <span className={isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/30 pr-2 truncate' : 'col-span-8'}>Less: Transferred</span>
                           {isCompareActive ? (
                             <>
-                              <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.less_transferred)}</span>
-                              <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.less_transferred) : '0.00'}</span>
-                              <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.pl_details.less_transferred, compareData ? compareData.pl_details.less_transferred : 0).className}`}>
+                              <span className="col-span-3 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(data.pl_details.less_transferred)}</span>
+                              <span className="col-span-3 text-right font-sans tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{compareData ? formatTallyNumber(compareData.pl_details.less_transferred) : '0.00'}</span>
+                              <span className={`col-span-2 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.pl_details.less_transferred, compareData ? compareData.pl_details.less_transferred : 0).className}`}>
                                 {getVariance(data.pl_details.less_transferred, compareData ? compareData.pl_details.less_transferred : 0).text}
                               </span>
                             </>
@@ -346,13 +346,13 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                 </div>
 
                 {/* Liabilities Total */}
-                <div className="grid grid-cols-12 bg-[#f1f5f9] border-t border-[#e3e8ee] px-6 py-3 font-bold text-sm text-[#0d253d] select-none rounded-bl-lg">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 bg-[#f1f5f9] border-t border-[#e3e8ee] px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none rounded-bl-lg">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(data.total_liabilities)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{compareData ? formatTallyNumber(compareData.total_liabilities) : '0.00'}</span>
-                      <span className={`col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums ${getVariance(data.total_liabilities, compareData ? compareData.total_liabilities : 0).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(data.total_liabilities)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{compareData ? formatTallyNumber(compareData.total_liabilities) : '0.00'}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.total_liabilities, compareData ? compareData.total_liabilities : 0).className}`}>
                         {getVariance(data.total_liabilities, compareData ? compareData.total_liabilities : 0).text}
                       </span>
                     </>
@@ -365,11 +365,11 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
               {/* ASSETS SIDE */}
               <div className="flex flex-col bg-white">
                 <div className="grid grid-cols-12 bg-[#f1f5f9] px-4 py-2 border-b border-[#e3e8ee] select-none text-xxs font-bold text-tally-muted uppercase tracking-[0.8px]">
-                  <div className={isCompareActive ? 'col-span-6 border-r border-slate-300 pr-2' : 'col-span-8'}>Assets</div>
+                  <div className={isCompareActive ? 'col-span-4 border-r border-slate-300 pr-2' : 'col-span-8'}>Assets</div>
                   {isCompareActive ? (
                     <>
-                      <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period A</div>
-                      <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period B</div>
+                      <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period A</div>
+                      <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period B</div>
                       <div className="col-span-2 text-right">Var %</div>
                     </>
                   ) : (
@@ -382,13 +382,13 @@ export default function BalanceSheetModal({ isOpen, onClose, onDrillGroup, onDri
                 </div>
 
                 {/* Assets Total */}
-                <div className="grid grid-cols-12 bg-[#f1f5f9] border-t border-[#e3e8ee] px-6 py-3 font-bold text-sm text-[#0d253d] select-none rounded-br-lg">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 bg-[#f1f5f9] border-t border-[#e3e8ee] px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none rounded-br-lg">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(data.total_assets)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{compareData ? formatTallyNumber(compareData.total_assets) : '0.00'}</span>
-                      <span className={`col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums ${getVariance(data.total_assets, compareData ? compareData.total_assets : 0).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(data.total_assets)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{compareData ? formatTallyNumber(compareData.total_assets) : '0.00'}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(data.total_assets, compareData ? compareData.total_assets : 0).className}`}>
                         {getVariance(data.total_assets, compareData ? compareData.total_assets : 0).text}
                       </span>
                     </>

@@ -187,7 +187,7 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
             onDrillGroup(group.name);
           }}
         >
-          <span className={`${isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5`}>
+          <span className={`${isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/60 pr-2' : 'col-span-8'} flex items-center gap-1.5 min-w-0`}>
             {hasChildren && (
               <span 
                 className="text-xxs text-tally-muted transition-transform duration-100 shrink-0 p-1 hover:text-indigo-600" 
@@ -206,9 +206,9 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
           </span>
           {isCompareActive ? (
             <>
-              <span className="col-span-2 text-right font-sans tabular-nums truncate border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valA)}</span>
-              <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 truncate border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valB)}</span>
-              <span className={`col-span-2 text-right font-sans tabular-nums ${varCell.className} truncate`}>{varCell.text}</span>
+              <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valA)}</span>
+              <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/60 pr-2">{formatTallyNumber(valB)}</span>
+              <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${varCell.className} whitespace-nowrap overflow-hidden text-ellipsis`}>{varCell.text}</span>
             </>
           ) : (
             <span className="col-span-4 text-right font-sans tabular-nums truncate">
@@ -234,12 +234,12 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                   className="grid grid-cols-12 py-1.5 px-2 text-xs text-tally-slate hover:bg-[#f8fafc] rounded cursor-pointer hover:underline"
                   onClick={() => handleItemClick({ name: entry.name, is_group: entry.is_group })}
                 >
-                  <span className={isCompareActive ? 'col-span-6 border-r border-[#e3e8ee]/30 pr-2' : 'col-span-8'}>{entry.name}</span>
+                  <span className={isCompareActive ? 'col-span-4 border-r border-[#e3e8ee]/30 pr-2 truncate' : 'col-span-8'}>{entry.name}</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans tabular-nums border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entry.closing_balance)}</span>
-                      <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entryValB)}</span>
-                      <span className={`col-span-2 text-right font-sans tabular-nums ${entryVar.className}`}>{entryVar.text}</span>
+                      <span className="col-span-3 text-right font-sans tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entry.closing_balance)}</span>
+                      <span className="col-span-3 text-right font-sans tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-[#e3e8ee]/30 pr-2">{formatTallyNumber(entryValB)}</span>
+                      <span className={`col-span-2 text-right font-sans tabular-nums ${entryVar.className} whitespace-nowrap overflow-hidden text-ellipsis`}>{entryVar.text}</span>
                     </>
                   ) : (
                     <span className="col-span-4 text-right font-sans tabular-nums">{formatTallyNumber(entry.closing_balance)}</span>
@@ -290,7 +290,7 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
           </div>
         ) : data ? (
           <div className="flex flex-col border border-[#e3e8ee] rounded-lg overflow-x-auto bg-[#f8fafc]">
-            <div className="flex flex-col min-w-[1000px] bg-white">
+            <div className={`flex flex-col ${isCompareActive ? 'min-w-[1350px]' : 'min-w-[1000px]'} bg-white`}>
               
               {/* ================= SECTION 1: TRADING ACCOUNT ================= */}
               <div className="grid grid-cols-2 divide-x divide-[#e3e8ee] border-b border-[#e3e8ee]">
@@ -298,11 +298,11 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                 {/* Left Side: Trading Debits */}
                 <div className="flex flex-col bg-white">
                   <div className="grid grid-cols-12 bg-[#f1f5f9] px-4 py-2 border-b border-[#e3e8ee] select-none text-xxs font-bold text-tally-muted uppercase tracking-[0.8px]">
-                    <div className={isCompareActive ? 'col-span-6 border-r border-slate-300 pr-2' : 'col-span-8'}>Particulars (Debit / Expenses)</div>
+                    <div className={isCompareActive ? 'col-span-4 border-r border-slate-300 pr-2' : 'col-span-8'}>Particulars (Debit / Expenses)</div>
                     {isCompareActive ? (
                       <>
-                        <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period A</div>
-                        <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period B</div>
+                        <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period A</div>
+                        <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period B</div>
                         <div className="col-span-2 text-right">Var %</div>
                       </>
                     ) : (
@@ -317,14 +317,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Gross Profit c/o */}
                     {data.gross_profit >= 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded text-tally-emerald select-none mt-auto">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Profit c/o</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Profit c/o</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).text}
                             </span>
                           </>
@@ -339,11 +339,11 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                 {/* Right Side: Trading Credits */}
                 <div className="flex flex-col bg-white">
                   <div className="grid grid-cols-12 bg-[#f1f5f9] px-4 py-2 border-b border-[#e3e8ee] select-none text-xxs font-bold text-tally-muted uppercase tracking-[0.8px]">
-                    <div className={isCompareActive ? 'col-span-6 border-r border-slate-300 pr-2' : 'col-span-8'}>Particulars (Credit / Incomes)</div>
+                    <div className={isCompareActive ? 'col-span-4 border-r border-slate-300 pr-2' : 'col-span-8'}>Particulars (Credit / Incomes)</div>
                     {isCompareActive ? (
                       <>
-                        <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period A</div>
-                        <div className="col-span-2 text-right border-r border-slate-300 pr-2">Period B</div>
+                        <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period A</div>
+                        <div className="col-span-3 text-right border-r border-slate-300 pr-2">Period B</div>
                         <div className="col-span-2 text-right">Var %</div>
                       </>
                     ) : (
@@ -357,14 +357,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Gross Loss c/o */}
                     {data.gross_profit < 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded text-tally-rose select-none mt-auto">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Loss c/o</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Loss c/o</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.gross_profit < 0 ? compareData.gross_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).text}
                             </span>
                           </>
@@ -382,13 +382,13 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
               <div className="grid grid-cols-2 divide-x divide-[#e3e8ee] border-b border-[#e3e8ee] bg-[#f8fafc]">
                 
                 {/* Left Trading Total */}
-                <div className="grid grid-cols-12 px-6 py-2.5 font-bold text-sm text-[#0d253d] select-none">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-r border-slate-300/40 pr-2 tabular-nums">{formatTallyNumber(tradingLeftTotal)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 tabular-nums">{formatTallyNumber(compTradingLeftTotal)}</span>
-                      <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(tradingLeftTotal, compTradingLeftTotal).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-r border-slate-300/40 pr-2 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(tradingLeftTotal)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(compTradingLeftTotal)}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(tradingLeftTotal, compTradingLeftTotal).className}`}>
                         {getVariance(tradingLeftTotal, compTradingLeftTotal).text}
                       </span>
                     </>
@@ -398,13 +398,13 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                 </div>
 
                 {/* Right Trading Total */}
-                <div className="grid grid-cols-12 px-6 py-2.5 font-bold text-sm text-[#0d253d] select-none">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-r border-slate-300/40 pr-2 tabular-nums">{formatTallyNumber(tradingRightTotal)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 tabular-nums">{formatTallyNumber(compTradingRightTotal)}</span>
-                      <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(tradingRightTotal, compTradingRightTotal).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-r border-slate-300/40 pr-2 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(tradingRightTotal)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(compTradingRightTotal)}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(tradingRightTotal, compTradingRightTotal).className}`}>
                         {getVariance(tradingRightTotal, compTradingRightTotal).text}
                       </span>
                     </>
@@ -424,14 +424,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Gross Loss b/f */}
                     {data.gross_profit < 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded text-tally-rose select-none">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Loss b/f</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Loss b/f</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.gross_profit < 0 ? compareData.gross_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(Math.abs(data.gross_profit), compareData ? (compareData.gross_profit < 0 ? Math.abs(compareData.gross_profit) : 0) : 0).text}
                             </span>
                           </>
@@ -446,14 +446,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Nett Profit */}
                     {data.net_profit >= 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-bold rounded text-tally-emerald select-none mt-auto">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Nett Profit</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Nett Profit</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.net_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.net_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.net_profit >= 0 ? compareData.net_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.net_profit, compareData ? (compareData.net_profit >= 0 ? compareData.net_profit : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(data.net_profit, compareData ? (compareData.net_profit >= 0 ? compareData.net_profit : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(data.net_profit, compareData ? (compareData.net_profit >= 0 ? compareData.net_profit : 0) : 0).text}
                             </span>
                           </>
@@ -471,14 +471,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Gross Profit b/f */}
                     {data.gross_profit >= 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-semibold rounded text-tally-emerald select-none">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Profit b/f</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Gross Profit b/f</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.gross_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(data.gross_profit, compareData ? (compareData.gross_profit >= 0 ? compareData.gross_profit : 0) : 0).text}
                             </span>
                           </>
@@ -493,14 +493,14 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                     {/* Nett Loss */}
                     {data.net_profit < 0 && (
                       <div className="grid grid-cols-12 py-2 px-2 text-sm font-bold rounded text-tally-rose select-none mt-auto">
-                        <span className={isCompareActive ? 'col-span-6 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Nett Loss</span>
+                        <span className={isCompareActive ? 'col-span-4 border-r border-slate-100/60 pr-2' : 'col-span-8'}>Nett Loss</span>
                         {isCompareActive ? (
                           <>
-                            <span className="col-span-2 text-right font-sans tabular-nums border-r border-slate-100/60 pr-2">{formatTallyNumber(data.net_profit)}</span>
-                            <span className="col-span-2 text-right font-sans tabular-nums text-sky-600 border-r border-slate-100/60 pr-2">
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">{formatTallyNumber(data.net_profit)}</span>
+                            <span className="col-span-3 text-right font-sans text-xs sm:text-sm tabular-nums text-sky-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100/60 pr-2">
                               {compareData ? formatTallyNumber(compareData.net_profit < 0 ? compareData.net_profit : 0) : '0.00'}
                             </span>
-                            <span className={`col-span-2 text-right font-sans tabular-nums ${getVariance(Math.abs(data.net_profit), compareData ? (compareData.net_profit < 0 ? Math.abs(compareData.net_profit) : 0) : 0).className}`}>
+                            <span className={`col-span-2 text-right font-sans text-xs sm:text-sm tabular-nums ${getVariance(Math.abs(data.net_profit), compareData ? (compareData.net_profit < 0 ? Math.abs(compareData.net_profit) : 0) : 0).className} whitespace-nowrap overflow-hidden text-ellipsis`}>
                               {getVariance(Math.abs(data.net_profit), compareData ? (compareData.net_profit < 0 ? Math.abs(compareData.net_profit) : 0) : 0).text}
                             </span>
                           </>
@@ -518,13 +518,13 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
               <div className="grid grid-cols-2 divide-x divide-[#e3e8ee] bg-[#f1f5f9] rounded-b-lg">
                 
                 {/* Left P&L Total */}
-                <div className="grid grid-cols-12 px-6 py-3 font-bold text-sm text-[#0d253d] select-none">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(plLeftTotal)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(compPlLeftTotal)}</span>
-                      <span className={`col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums ${getVariance(plLeftTotal, compPlLeftTotal).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(plLeftTotal)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(compPlLeftTotal)}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(plLeftTotal, compPlLeftTotal).className}`}>
                         {getVariance(plLeftTotal, compPlLeftTotal).text}
                       </span>
                     </>
@@ -534,13 +534,13 @@ export default function ProfitLossModal({ isOpen, onClose, onDrillGroup, onDrill
                 </div>
 
                 {/* Right P&L Total */}
-                <div className="grid grid-cols-12 px-6 py-3 font-bold text-sm text-[#0d253d] select-none">
-                  <span className={isCompareActive ? 'col-span-6 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
+                <div className="grid grid-cols-12 px-4 py-2.5 font-bold text-sm text-[#0d253d] select-none">
+                  <span className={isCompareActive ? 'col-span-4 border-r border-slate-300/40 pr-2' : 'col-span-8'}>Total</span>
                   {isCompareActive ? (
                     <>
-                      <span className="col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(plRightTotal)}</span>
-                      <span className="col-span-2 text-right font-sans text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums">{formatTallyNumber(compPlRightTotal)}</span>
-                      <span className={`col-span-2 text-right font-sans border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums ${getVariance(plRightTotal, compPlRightTotal).className}`}>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(plRightTotal)}</span>
+                      <span className="col-span-3 text-right font-sans text-xs sm:text-sm text-sky-600 border-r border-slate-300/40 pr-2 pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">{formatTallyNumber(compPlRightTotal)}</span>
+                      <span className={`col-span-2 text-right font-sans text-xs sm:text-sm border-b-4 border-double border-[#0d253d] pb-0.5 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis ${getVariance(plRightTotal, compPlRightTotal).className}`}>
                         {getVariance(plRightTotal, compPlRightTotal).text}
                       </span>
                     </>
