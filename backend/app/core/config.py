@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # JWT security settings
     JWT_SECRET_KEY: str = Field(default="cfo_super_secret_signing_key_for_jwt_tokens_2026_cfo_lens")
     JWT_ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24  # 24 hours (1440 minutes)
     
     # CORS settings (comma-separated origins)
     CORS_ALLOWED_ORIGINS: str = "http://localhost:5173"

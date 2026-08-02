@@ -115,7 +115,7 @@ async def login(
         httponly=True,
         secure=True,
         samesite="none",
-        max_age=1800, # 30 minutes in seconds
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60, # 24 hours in seconds (86,400s)
         path="/"
     )
     
