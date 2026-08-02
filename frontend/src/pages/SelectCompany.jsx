@@ -218,15 +218,15 @@ export default function SelectCompany() {
       </div>
 
       {/* Main Workspace Selection Area */}
-      <div className="flex-1 flex flex-col items-center justify-center p-6 md:p-12 z-10 w-full max-w-[700px] mx-auto">
-        <div className="flex flex-col items-center text-center max-w-[600px] mb-10">
+      <div className="flex-1 flex flex-col items-center justify-start pt-8 md:pt-14 p-6 z-10 w-full max-w-[700px] mx-auto">
+        <div className="flex flex-col items-center text-center max-w-[600px] mb-6">
           
           {/* Big Profile Avatar Component */}
-          <div className="relative mb-4 flex flex-col items-center">
+          <div className="relative mb-3 flex flex-col items-center">
             <div
               onClick={handleAvatarClick}
               title="Click for profile photo options"
-              className="relative w-36 h-36 md:w-44 md:h-44 rounded-full border-4 border-white shadow-2xl bg-[#0d253d] cursor-pointer group flex items-center justify-center select-none transition-all duration-200 hover:scale-105"
+              className="relative w-24 h-24 md:w-28 md:h-28 rounded-full border-4 border-white shadow-2xl bg-[#0d253d] cursor-pointer group flex items-center justify-center select-none transition-all duration-200 hover:scale-105"
             >
               {avatar ? (
                 <img
@@ -235,18 +235,18 @@ export default function SelectCompany() {
                   className="w-full h-full rounded-full object-cover"
                 />
               ) : (
-                <div className="w-full h-full rounded-full bg-[#0d253d] flex items-center justify-center text-white font-extrabold text-4xl md:text-5xl tracking-wider">
+                <div className="w-full h-full rounded-full bg-[#0d253d] flex items-center justify-center text-white font-extrabold text-2xl md:text-3xl tracking-wider">
                   {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
                 </div>
               )}
 
               {/* Hover Camera Icon Overlay */}
-              <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity duration-150 text-white gap-1">
-                <svg className="w-8 h-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity duration-150 text-white gap-0.5">
+                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
                   <circle cx="12" cy="13" r="4" />
                 </svg>
-                <span className="text-xs font-bold uppercase tracking-wider">Edit</span>
+                <span className="text-[10px] font-bold uppercase tracking-wider">Edit</span>
               </div>
             </div>
 
@@ -254,7 +254,7 @@ export default function SelectCompany() {
             {showMenu && (
               <>
                 <div className="fixed inset-0 z-[110]" onClick={() => setShowMenu(false)} />
-                <div className="absolute top-44 z-[120] bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 text-xs text-slate-700 font-semibold animate-fadeIn">
+                <div className="absolute top-28 z-[120] bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 text-xs text-slate-700 font-semibold animate-fadeIn">
                   <button
                     onClick={handleViewClick}
                     className="w-full text-left px-3.5 py-2 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
@@ -292,10 +292,10 @@ export default function SelectCompany() {
             )}
           </div>
 
-          <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-2">
+          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight mb-1">
             Welcome, <span className="text-[#0d253d]">{user?.username}</span>
           </h1>
-          <p className="text-slate-500 text-sm md:text-base">
+          <p className="text-slate-500 text-xs md:text-sm">
             Search and select a company workspace to load your executive dashboard.
           </p>
         </div>
@@ -381,15 +381,11 @@ export default function SelectCompany() {
                               </svg>
                               <span>{c.name}</span>
                             </div>
-                            {isSelected ? (
+                            {isSelected && (
                               <svg className="w-4 h-4 text-[#0d253d]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
                                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                               </svg>
-                            ) : isHighlighted ? (
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-sky-700 bg-sky-200/80 px-1.5 py-0.5 rounded">
-                                Press ↵
-                              </span>
-                            ) : null}
+                            )}
                           </div>
                         );
                       })
@@ -399,19 +395,7 @@ export default function SelectCompany() {
                       </div>
                     )}
                   </div>
-                  {filtered.length > 0 && (
-                    <div className="px-4 py-1.5 bg-slate-50 border-t border-slate-100 text-[11px] font-medium text-slate-400 flex items-center justify-between">
-                      <span className="flex items-center gap-1">
-                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↑</kbd>
-                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↓</kbd>
-                        to navigate
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <kbd className="px-1.5 py-0.5 text-[10px] font-semibold bg-white border border-slate-200 rounded shadow-2xs">↵ Enter</kbd>
-                        to select
-                      </span>
-                    </div>
-                  )}
+
                 </div>
               )}
 

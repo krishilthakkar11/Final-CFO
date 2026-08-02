@@ -39,13 +39,15 @@ function MainAppLayout() {
 
   return (
     <div className="flex min-h-screen bg-[#f8fafc] relative overflow-x-hidden">
-      {/* Top Right Decorative Radial Glow */}
-      <div className="absolute top-0 right-0 w-[500px] h-[500px] bg-gradient-to-br from-indigo-200/40 via-purple-100/20 to-transparent rounded-full filter blur-[100px] pointer-events-none z-[-1]" />
+      {/* Ultra-Light Soft Ambient Background Glows */}
+      <div className="absolute top-0 right-0 w-[600px] h-[600px] bg-sky-200/20 rounded-full filter blur-[160px] pointer-events-none z-0" />
+      <div className="absolute top-[35%] left-[-60px] w-[550px] h-[550px] bg-indigo-100/25 rounded-full filter blur-[160px] pointer-events-none z-0" />
+      <div className="absolute bottom-0 right-[15%] w-[600px] h-[600px] bg-sky-100/25 rounded-full filter blur-[160px] pointer-events-none z-0" />
       
       <Sidebar />
-      <div className="ml-[88px] flex-1 min-w-0 flex flex-col">
+      <div className="ml-[88px] flex-1 min-w-0 flex flex-col relative z-10">
         <HeaderBar />
-        <main className="p-6 md:p-8 flex-1">
+        <main className="p-6 md:p-8 flex-1 bg-gradient-to-b from-[#f5f9fd]/60 via-[#f0f6fc]/30 to-[#f8fafc]">
           <Routes>
             <Route path="/" element={<Overview />} />
             
