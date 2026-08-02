@@ -1,0 +1,122 @@
+{
+  "company": {
+    "name": "Shree Siya Accounting and Tax Services",
+    "tagline": "Focus on Growth, We Handle Your Finances",
+    "motto": "Strategy. Insight. Growth.",
+    "subTagline": "Your trusted financial partner for Small Business Growth",
+    "phone": "+91-9157669555",
+    "email": "shreesiya05@gmail.com",
+    "whatsapp": "919157669555",
+    "location": "India",
+    "footerTagline": "Accurate Numbers | Smarter Decisions | Stronger Business",
+    "erpUrl": "https://erp.shreesiya.com"
+  },
+  "stats": {
+    "experience": "25+",
+    "clients": "500+",
+    "services": "6",
+    "confidentiality": "100%"
+  },
+  "about": {
+    "title": "About Shree Siya",
+    "subtitle": "25+ Years of Financial Excellence & Strategic Leadership",
+    "body1": "Shree Siya Accounting and Tax Services is a premier financial consultancy and Virtual CFO firm dedicated to empowering small and medium enterprises (SMEs) across India. We bridge the gap between traditional accounting and high-level financial strategy.",
+    "body2": "Our mission is simple: eliminate financial friction, optimize cash flows, and provide business owners with clear, data-driven insights to make confident growth decisions.",
+    "certifications": [
+      "Chartered Accountant (CA)",
+      "ICAI Member Firm",
+      "GST & Direct Tax Specialist",
+      "Certified Virtual CFO Partner"
+    ]
+  },
+  "services": [
+    {
+      "id": "fpa",
+      "icon": "LineChart",
+      "title": "Financial Planning & Analysis",
+      "description": "Comprehensive evaluation of financial statements, revenue models, and operational metrics to formulate long-term growth strategies."
+    },
+    {
+      "id": "budgeting",
+      "icon": "Calculator",
+      "title": "Budgeting & Forecasting",
+      "description": "Structured annual budgets, rolling forecasts, and monthly variance tracking to keep your financial goals aligned and achievable."
+    },
+    {
+      "id": "cashflow",
+      "icon": "Coins",
+      "title": "Cash Flow Management",
+      "description": "Real-time monitoring of working capital, receivables, and payables to ensure liquidity and protect your business against cash crunches."
+    },
+    {
+      "id": "kpi",
+      "icon": "PieChart",
+      "title": "KPI Reporting & Dashboards",
+      "description": "Customized executive financial dashboards delivering clear, high-level metrics without getting bogged down in raw spreadsheets."
+    },
+    {
+      "id": "cost",
+      "icon": "TrendingDown",
+      "title": "Cost Control & Profitability",
+      "description": "Granular expense auditing and profit margin analysis to identify leaks, reduce unnecessary burn, and boost net profitability."
+    },
+    {
+      "id": "advisory",
+      "icon": "Users",
+      "title": "Strategic Business Advisory",
+      "description": "C-suite strategic guidance for capital allocation, expansion planning, tax optimization, and risk management."
+    }
+  ],
+  "whyUs": [
+    {
+      "icon": "Target",
+      "title": "Data-Driven Decisions",
+      "description": "Base your expansion, hiring, and investments on clear financial numbers rather than guesswork."
+    },
+    {
+      "icon": "Clock",
+      "title": "Timely Financial Insights",
+      "description": "Receive monthly and quarterly financial reviews right on schedule to catch issues before they escalate."
+    },
+    {
+      "icon": "ShieldCheck",
+      "title": "Reduce Risk & Improve Control",
+      "description": "Implement strong internal financial controls, compliance assurance, and audit-ready reporting."
+    },
+    {
+      "icon": "TrendingUp",
+      "title": "Drive Profitability & Growth",
+      "description": "Unlock actionable strategies tailored specifically to scale small and medium-sized businesses."
+    }
+  ],
+  "testimonials": [
+    {
+      "id": 1,
+      "name": "Rajesh Sharma",
+      "company": "Apex Manufacturing Industries",
+      "role": "Managing Director",
+      "text": "Shree Siya transformed our financial operations completely. Having a Virtual CFO team gave us the clarity we needed to expand our factory without running into cash flow bottlenecks."
+    },
+    {
+      "id": 2,
+      "name": "Priya Patel",
+      "company": "Zenith Retail Solutions",
+      "role": "Founder & CEO",
+      "text": "Their budgeting and cost control strategy saved us over 15% in operational expenses within 6 months. Reliable, professional, and indispensable financial partners."
+    },
+    {
+      "id": 3,
+      "name": "Amit Mehta",
+      "company": "SunRise Logistics Pvt Ltd",
+      "role": "Director",
+      "text": "The monthly KPI reporting and direct strategic advice from Shree Siya gave us complete peace of mind. Highly recommended for any growing business!"
+    }
+  ],
+  "team": {
+    "title": "Leadership & Expertise",
+    "name": "Senior Virtual CFO & Advisory Team",
+    "designation": "Founder & Lead Financial Advisor",
+    "bio": "With over 25 years of proven experience in financial management, tax strategy, and business scaling, our advisory team brings big-corporation financial discipline to growing small businesses.",
+    "photo": "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=600"
+  }
+}
