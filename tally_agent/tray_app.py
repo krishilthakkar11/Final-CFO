@@ -23,8 +23,9 @@ if AGENT_DIR not in sys.path:
 
 from config import (
     APP_NAME, APP_VERSION, OFFLINE_CHECK_INTERVAL,
-    SYNC_INTERVAL_SECONDS, POST_OPEN_WARMUP_DELAY
+    SYNC_INTERVAL_SECONDS, POST_OPEN_WARMUP_DELAY, AUTO_SYNC_ENABLED
 )
+
 from sync_engine import is_tally_running, run_agent_sync
 
 class TallySyncTrayApp:
@@ -130,18 +131,20 @@ class TallySyncTrayApp:
                         # Tally was just opened
                         print("[Watcher] Tally Prime detected OPEN!")
                         self.tally_was_online = True
-                        self.send_toast("Tally Prime Detected", "Tally is active. Initializing cloud sync...")
-                        time.sleep(POST_OPEN_WARMUP_DELAY)
-                        self.run_sync_task(is_manual=False)
+                        if AUTO_SYNC_ENABLED:
+                            self.send_toast("Tally Prime Detected", "Tally is active. Initializing cloud sync...")
+                            time.sleep(POST_OPEN_WARMUP_DELAY)
+                            self.run_sync_task(is_manual=False)
                         last_auto_sync_time = time.time()
                     else:
                         # Tally stays open — check if 10-minute sync interval elapsed
-                        if time.time() - last_auto_sync_time >= SYNC_INTERVAL_SECONDS:
+                        if AUTO_SYNC_ENABLED and (time.time() - last_auto_sync_time >= SYNC_INTERVAL_SECONDS):
                             print("[Watcher] Periodic sync interval reached. Triggering re-sync...")
                             self.run_sync_task(is_manual=False)
                             last_auto_sync_time = time.time()
                         elif not self.is_syncing and self.current_state != "SYNCED":
                             self.update_tray_state("SYNCED", f"Active ({self.last_sync_status})")
+
                 else:
                     if self.tally_was_online:
                         # Tally was just closed

@@ -1,65 +1,82 @@
-import sys
 import os
+import sys
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from app.core.db import SessionLocal
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
+from app.core.config import settings
 
-def delete_company_data(company_name: str):
-    db = SessionLocal()
-    try:
-        # Find the company by name
-        company = db.execute(
-            text("SELECT company_id, name FROM companies WHERE name = :name"),
-            {"name": company_name}
-        ).fetchone()
+def delete_company_data():
+    target_company_name = "Switchgear Industries"
+    
+    target_dbs = [
+        ("Cloud DB", settings.DATABASE_URL),
+        ("Local DB", settings.LOCAL_DATABASE_URL)
+    ]
 
-        if not company:
-            print(f"Company '{company_name}' not found in the database.")
-            return
+    for db_name, db_url in target_dbs:
+        if not db_url:
+            print(f"Skipping {db_name} (URL not set)")
+            continue
+            
+        print(f"\n--- Deleting '{target_company_name}' data from {db_name} ---")
+        try:
+            engine = create_engine(db_url)
+            with engine.connect() as conn:
+                trans = conn.begin()
+                
+                # Fetch matching company_ids
+                comp_rows = conn.execute(
+                    text("SELECT company_id FROM companies WHERE LOWER(name) LIKE :cname"),
+                    {"cname": f"%{target_company_name.lower()}%"}
+                ).fetchall()
+                
+                if not comp_rows:
+                    print(f"  No company matching '{target_company_name}' found in {db_name}.")
+                    trans.commit()
+                    continue
+                    
+                for row in comp_rows:
+                    cid = str(row[0])
+                    print(f"  Deleting records for company_id: {cid}")
+                    
+                    r0 = conn.execute(text("DELETE FROM tally_xml_logs WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r0.rowcount} xml logs")
 
-        company_id = company[0]
-        actual_name = company[1]
-        print(f"Found Company: '{actual_name}' (ID: {company_id})")
-        
-        # Confirm prompt
-        confirm = input(f"Are you sure you want to delete ALL data for '{actual_name}'? (yes/no): ").strip().lower()
-        if confirm != "yes":
-            print("Deletion cancelled.")
-            return
+                    r1 = conn.execute(text("DELETE FROM ledger_entries WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r1.rowcount} ledger entries")
+                    
+                    r2 = conn.execute(text("DELETE FROM vouchers WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r2.rowcount} vouchers")
+                    
+                    r3 = conn.execute(text("DELETE FROM stock_items WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r3.rowcount} stock items")
 
-        print("\nDeleting data...")
+                    r3b = conn.execute(text("DELETE FROM stock_groups WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r3b.rowcount} stock groups")
 
-        # Order of deletion to respect foreign key constraints
-        tables = [
-            ("stock_entries", "company_id"),
-            ("ledger_entries", "company_id"),
-            ("vouchers", "company_id"),
-            ("stock_items", "company_id"),
-            ("stock_groups", "company_id"),
-            ("units", "company_id"),
-            ("currencies", "company_id"),
-            ("voucher_types", "company_id"),
-            ("ledgers", "company_id"),
-            ("groups", "company_id"),
-            ("companies", "company_id")
-        ]
+                    r3c = conn.execute(text("DELETE FROM units WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r3c.rowcount} units")
 
-        for table, col in tables:
-            query = f"DELETE FROM {table} WHERE {col} = :company_id"
-            result = db.execute(text(query), {"company_id": company_id})
-            print(f"  - Deleted {result.rowcount} rows from {table}")
+                    r3d = conn.execute(text("DELETE FROM currencies WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r3d.rowcount} currencies")
 
-        db.commit()
-        print(f"\nSuccessfully deleted all database records for '{actual_name}'.")
-
-    except Exception as e:
-        db.rollback()
-        print(f"Error occurred during deletion: {e}")
-    finally:
-        db.close()
+                    r3e = conn.execute(text("DELETE FROM voucher_types WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r3e.rowcount} voucher types")
+                    
+                    r4 = conn.execute(text("DELETE FROM ledgers WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r4.rowcount} ledgers")
+                    
+                    r5 = conn.execute(text("DELETE FROM groups WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r5.rowcount} groups")
+                    
+                    r6 = conn.execute(text("DELETE FROM companies WHERE company_id = :cid"), {"cid": cid})
+                    print(f"    Deleted {r6.rowcount} company record")
+                
+                trans.commit()
+                print(f"Successfully cleaned up {db_name}.")
+        except Exception as e:
+            print(f"Error deleting from {db_name}: {e}")
 
 if __name__ == "__main__":
-    # You can change this name if needed
-    delete_company_data("D'SIGN CONCEPT")
+    delete_company_data()

@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import ExportDropdown from './ExportDropdown';
 
-const PRESETS = ['FY 25-26', 'FY 24-25', 'FY 23-24', 'FY 22-23', 'FY 21-22', 'FY 20-21'];
+const PRESETS = ['Current Year', 'FY 25-26', 'FY 24-25', 'FY 23-24', 'FY 22-23', 'FY 21-22', 'FY 20-21'];
 
 export default function HeaderBar() {
   const { user, logout, isAdmin } = useAuth();

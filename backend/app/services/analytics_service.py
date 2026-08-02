@@ -11,7 +11,129 @@ EXCLUDED_VOUCHER_TYPES = [
     "Material In", "Material Out", "Rejections In", "Rejections Out"
 ]
 
+USE_MONTHLY_SUMMARIES = True
+
 class AnalyticsService:
+    def get_ledger_movements_map(
+        self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date | None, to_date: datetime.date
+    ) -> Dict[str, tuple[float, float]]:
+        """
+        Returns a dict of {ledger_name: (total_debit, total_credit)} for a date range.
+        Leverages monthly_ledger_summary when USE_MONTHLY_SUMMARIES is True.
+        """
+        if not ledger_names:
+            return {}
+
+        if isinstance(to_date, str):
+            to_date = datetime.datetime.strptime(to_date, "%Y-%m-%d").date()
+        if isinstance(from_date, str) and from_date:
+            from_date = datetime.datetime.strptime(from_date, "%Y-%m-%d").date()
+
+        # Fallback to raw query if flag is False
+        if not USE_MONTHLY_SUMMARIES:
+            return self._raw_movements_map(db, company_id, ledger_names, from_date, to_date)
+
+        # Check if summaries exist for this company
+        has_summary = db.execute(
+            text("SELECT 1 FROM monthly_ledger_summary WHERE company_id = :cid LIMIT 1"),
+            {"cid": company_id}
+        ).scalar()
+
+        if not has_summary:
+            return self._raw_movements_map(db, company_id, ledger_names, from_date, to_date)
+
+        # If from_date is None, find earliest month in summary
+        if from_date is None:
+            earliest_month = db.execute(
+                text("SELECT MIN(year_month) FROM monthly_ledger_summary WHERE company_id = :cid"),
+                {"cid": company_id}
+            ).scalar()
+            from_date = earliest_month if earliest_month else datetime.date(2000, 1, 1)
+
+        # Decompose date range into full months and partial ranges
+        full_months = []
+        partial_ranges = []
+
+        curr_month = from_date.replace(day=1)
+        target_month_start = to_date.replace(day=1)
+
+        while curr_month <= target_month_start:
+            if curr_month.month == 12:
+                next_month = datetime.date(curr_month.year + 1, 1, 1)
+            else:
+                next_month = datetime.date(curr_month.year, curr_month.month + 1, 1)
+            month_end = next_month - datetime.timedelta(days=1)
+
+            m_start = max(from_date, curr_month)
+            m_end = min(to_date, month_end)
+
+            if m_start == curr_month and m_end == month_end:
+                full_months.append(curr_month)
+            else:
+                if m_start <= m_end:
+                    partial_ranges.append((m_start, m_end))
+
+            curr_month = next_month
+
+        results: Dict[str, tuple[float, float]] = {}
+
+        # 1. Full months from monthly_ledger_summary
+        if full_months:
+            sum_sql = """
+            SELECT ledger_name,
+                   COALESCE(SUM(total_debit), 0) AS total_debit,
+                   COALESCE(SUM(total_credit), 0) AS total_credit
+            FROM monthly_ledger_summary
+            WHERE company_id = :company_id
+              AND ledger_name = ANY(:ledger_names)
+              AND year_month = ANY(:full_months)
+            GROUP BY ledger_name;
+            """
+            sum_rows = db.execute(text(sum_sql), {
+                "company_id": company_id,
+                "ledger_names": ledger_names,
+                "full_months": full_months
+            }).fetchall()
+            for r in sum_rows:
+                results[r[0]] = (float(r[1]), float(r[2]))
+
+        # 2. Partial ranges from raw tables
+        for p_start, p_end in partial_ranges:
+            raw_map = self._raw_movements_map(db, company_id, ledger_names, p_start, p_end)
+            for lname, (deb, cred) in raw_map.items():
+                prev_deb, prev_cred = results.get(lname, (0.0, 0.0))
+                results[lname] = (prev_deb + deb, prev_cred + cred)
+
+        return results
+
+    def _raw_movements_map(
+        self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date | None, to_date: datetime.date
+    ) -> Dict[str, tuple[float, float]]:
+        date_clause = "AND v.date <= :to_date"
+        params: Dict[str, Any] = {
+            "company_id": company_id,
+            "ledger_names": ledger_names,
+            "to_date": to_date,
+            "excluded_types": EXCLUDED_VOUCHER_TYPES
+        }
+        if from_date is not None:
+            date_clause += " AND v.date >= :from_date"
+            params["from_date"] = from_date
+
+        raw_sql = f"""
+        SELECT le.ledger_name,
+               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
+               COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
+        FROM ledger_entries le
+        JOIN vouchers v ON le.voucher_id = v.voucher_id
+        WHERE le.company_id = :company_id
+          AND le.ledger_name = ANY(:ledger_names)
+          {date_clause}
+          AND NOT (v.voucher_type = ANY(:excluded_types))
+        GROUP BY le.ledger_name;
+        """
+        rows = db.execute(text(raw_sql), params).fetchall()
+        return {r[0]: (float(r[1]), float(r[2])) for r in rows}
     def get_group_ledgers(self, db: Session, company_id: str, group_names: List[str]) -> List[str]:
         """
         Recursively fetches all ledger names belonging to a list of parent groups.
@@ -251,44 +373,12 @@ class AnalyticsService:
         op_date = datetime.date(fy_start_year, 4, 1)
 
         # Batch movements <= to_date
-        mov_to_date_sql = """
-        SELECT le.ledger_name,
-               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
-        FROM ledger_entries le
-        JOIN vouchers v ON le.voucher_id = v.voucher_id
-        WHERE le.company_id = :company_id
-          AND le.ledger_name = ANY(:ledger_names)
-          AND v.date <= :to_date
-          AND NOT (v.voucher_type = ANY(:excluded_types))
-        GROUP BY le.ledger_name
-        """
-        mov_to_date_rows = db.execute(text(mov_to_date_sql), {
-            "company_id": company_id,
-            "ledger_names": ledger_names,
-            "to_date": to_date,
-            "excluded_types": EXCLUDED_VOUCHER_TYPES
-        }).fetchall()
-        mov_to_date_map = {r[0]: float(r[1]) for r in mov_to_date_rows}
+        mov_to_date_raw = self.get_ledger_movements_map(db, company_id, ledger_names, None, to_date)
+        mov_to_date_map = {lname: deb - cred for lname, (deb, cred) in mov_to_date_raw.items()}
 
         # Batch movements < op_date
-        mov_op_date_sql = """
-        SELECT le.ledger_name,
-               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
-        FROM ledger_entries le
-        JOIN vouchers v ON le.voucher_id = v.voucher_id
-        WHERE le.company_id = :company_id
-          AND le.ledger_name = ANY(:ledger_names)
-          AND v.date < :op_date
-          AND NOT (v.voucher_type = ANY(:excluded_types))
-        GROUP BY le.ledger_name
-        """
-        mov_op_date_rows = db.execute(text(mov_op_date_sql), {
-            "company_id": company_id,
-            "ledger_names": ledger_names,
-            "op_date": op_date,
-            "excluded_types": EXCLUDED_VOUCHER_TYPES
-        }).fetchall()
-        mov_op_date_map = {r[0]: float(r[1]) for r in mov_op_date_rows}
+        mov_op_date_raw = self.get_ledger_movements_map(db, company_id, ledger_names, None, op_date - datetime.timedelta(days=1))
+        mov_op_date_map = {lname: deb - cred for lname, (deb, cred) in mov_op_date_raw.items()}
 
         # P&L movements within target FY
         pl_fy_ref = (from_date if from_date is not None else to_date)
@@ -297,25 +387,8 @@ class AnalyticsService:
         else:
             fy_start = datetime.date(pl_fy_ref.year, 4, 1)
 
-        pl_mov_sql = """
-        SELECT le.ledger_name,
-               COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END), 0)
-        FROM ledger_entries le
-        JOIN vouchers v ON le.voucher_id = v.voucher_id
-        WHERE le.company_id = :company_id
-          AND le.ledger_name = ANY(:ledger_names)
-          AND v.date >= :fy_start AND v.date <= :to_date
-          AND NOT (v.voucher_type = ANY(:excluded_types))
-        GROUP BY le.ledger_name
-        """
-        pl_mov_rows = db.execute(text(pl_mov_sql), {
-            "company_id": company_id,
-            "ledger_names": ledger_names,
-            "fy_start": fy_start,
-            "to_date": to_date,
-            "excluded_types": EXCLUDED_VOUCHER_TYPES
-        }).fetchall()
-        pl_mov_map = {r[0]: float(r[1]) for r in pl_mov_rows}
+        pl_mov_raw = self.get_ledger_movements_map(db, company_id, ledger_names, fy_start, to_date)
+        pl_mov_map = {lname: deb - cred for lname, (deb, cred) in pl_mov_raw.items()}
 
         results = {}
         for l in ledgers:
@@ -335,8 +408,6 @@ class AnalyticsService:
 
         return results
 
-
-
     def get_ledger_movement(self, db: Session, company_id: str, ledger_names: List[str], from_date: datetime.date, to_date: datetime.date) -> Dict[str, float]:
         """
         Calculates the total debit and credit transaction sums within a specific date range.
@@ -344,28 +415,12 @@ class AnalyticsService:
         if not ledger_names:
             return {"debit": 0.0, "credit": 0.0}
             
-        sql = """
-        SELECT 
-            COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
-            COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
-        FROM ledger_entries le
-        JOIN vouchers v ON le.voucher_id = v.voucher_id
-        WHERE le.company_id = :company_id 
-          AND le.ledger_name = ANY(:ledger_names)
-          AND v.date >= :from_date
-          AND v.date <= :to_date
-          AND NOT (v.voucher_type = ANY(:excluded_types));
-        """
-        result = db.execute(text(sql), {
-            "company_id": company_id,
-            "ledger_names": ledger_names,
-            "from_date": from_date,
-            "to_date": to_date,
-            "excluded_types": EXCLUDED_VOUCHER_TYPES
-        }).fetchone()
+        mv_map = self.get_ledger_movements_map(db, company_id, ledger_names, from_date, to_date)
+        tot_deb = sum(v[0] for v in mv_map.values())
+        tot_cred = sum(v[1] for v in mv_map.values())
         return {
-            "debit": float(result[0]) if result else 0.0,
-            "credit": float(result[1]) if result else 0.0
+            "debit": float(tot_deb),
+            "credit": float(tot_cred)
         }
 
     def get_stock_items_balance(self, db: Session, company_id: str, to_date: datetime.date) -> float:
@@ -398,8 +453,9 @@ class AnalyticsService:
                             latest_val = cv
                 
                 if latest_val:
+                    val_str = latest_val.get("CLOSINGVALUE", "0.0")
                     try:
-                        total_val += float(latest_val.get("AMOUNT", "0"))
+                        total_val += abs(float(val_str))
                     except ValueError:
                         pass
         return total_val
@@ -450,26 +506,7 @@ class AnalyticsService:
         # 2. Query movements for all relevant ledgers in 1 single batch SQL query
         mv_map = {}
         if all_ledger_names:
-            sql_mv = """
-            SELECT le.ledger_name,
-                   COALESCE(SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE 0 END), 0) AS total_debit,
-                   COALESCE(SUM(CASE WHEN le.is_debit = FALSE THEN le.amount ELSE 0 END), 0) AS total_credit
-            FROM ledger_entries le
-            JOIN vouchers v ON le.voucher_id = v.voucher_id
-            WHERE le.company_id = :company_id 
-              AND le.ledger_name = ANY(:ledger_names)
-              AND v.date >= :from_date AND v.date <= :to_date
-              AND NOT (v.voucher_type = ANY(:excluded_types))
-            GROUP BY le.ledger_name;
-            """
-            mv_rows = db.execute(text(sql_mv), {
-                "company_id": company_id,
-                "ledger_names": list(all_ledger_names),
-                "from_date": from_date,
-                "to_date": to_date,
-                "excluded_types": EXCLUDED_VOUCHER_TYPES
-            }).fetchall()
-            mv_map = {r[0]: (float(r[1]), float(r[2])) for r in mv_rows}
+            mv_map = self.get_ledger_movements_map(db, company_id, list(all_ledger_names), from_date, to_date)
 
         def get_set_mv(ledger_set):
             deb = sum(mv_map.get(l, (0.0, 0.0))[0] for l in ledger_set)
@@ -626,11 +663,17 @@ class AnalyticsService:
                 "sundry_creditors": 0.0,
             }
 
-        # 2. Fetch ledger metadata for all ledgers in 1 query
-        ledgers = db.execute(
-            text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
-            {"company_id": company_id, "ledger_names": list(all_ledger_names)}
-        ).fetchall()
+        # 2. Fetch ledger metadata for all ledgers in chunks of 500
+        ledgers = []
+        all_ledger_list = list(all_ledger_names)
+        CHUNK_SIZE = 500
+        for i in range(0, len(all_ledger_list), CHUNK_SIZE):
+            chunk = all_ledger_list[i:i + CHUNK_SIZE]
+            chunk_rows = db.execute(
+                text("SELECT name, group_name, opening_balance, is_deemed_positive, tally_fields FROM ledgers WHERE company_id = :company_id AND name = ANY(:ledger_names) AND is_deleted = FALSE"),
+                {"company_id": company_id, "ledger_names": chunk}
+            ).fetchall()
+            ledgers.extend(chunk_rows)
 
         # 3. Resolve P&L groups recursively
         pl_groups_sql = """
@@ -699,10 +742,13 @@ class AnalyticsService:
             else:
                 bs_ledgers.append(l)
 
-        # 4. Batch query movements for BS ledgers
+        # 4. Batch query movements for BS ledgers in chunks of 500
         bs_bal_map = {}
         if bs_ledgers:
             bs_names = [l[0] for l in bs_ledgers]
+            m_to_map = {}
+            m_op_map = {}
+
             sql_m_to = """
             SELECT le.ledger_name, SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
             FROM ledger_entries le
@@ -713,13 +759,16 @@ class AnalyticsService:
               AND NOT (v.voucher_type = ANY(:excluded_types))
             GROUP BY le.ledger_name;
             """
-            m_to_rows = db.execute(text(sql_m_to), {
-                "company_id": company_id,
-                "ledger_names": bs_names,
-                "to_date": to_date,
-                "excluded_types": EXCLUDED_VOUCHER_TYPES
-            }).fetchall()
-            m_to_map = {r[0]: float(r[1]) for r in m_to_rows}
+            for i in range(0, len(bs_names), CHUNK_SIZE):
+                chunk = bs_names[i:i + CHUNK_SIZE]
+                rows = db.execute(text(sql_m_to), {
+                    "company_id": company_id,
+                    "ledger_names": chunk,
+                    "to_date": to_date,
+                    "excluded_types": EXCLUDED_VOUCHER_TYPES
+                }).fetchall()
+                for r in rows:
+                    m_to_map[r[0]] = float(r[1])
 
             sql_m_op = """
             SELECT le.ledger_name, SUM(CASE WHEN le.is_debit = TRUE THEN le.amount ELSE -le.amount END)
@@ -731,13 +780,16 @@ class AnalyticsService:
               AND NOT (v.voucher_type = ANY(:excluded_types))
             GROUP BY le.ledger_name;
             """
-            m_op_rows = db.execute(text(sql_m_op), {
-                "company_id": company_id,
-                "ledger_names": bs_names,
-                "op_date": op_date,
-                "excluded_types": EXCLUDED_VOUCHER_TYPES
-            }).fetchall()
-            m_op_map = {r[0]: float(r[1]) for r in m_op_rows}
+            for i in range(0, len(bs_names), CHUNK_SIZE):
+                chunk = bs_names[i:i + CHUNK_SIZE]
+                rows = db.execute(text(sql_m_op), {
+                    "company_id": company_id,
+                    "ledger_names": chunk,
+                    "op_date": op_date,
+                    "excluded_types": EXCLUDED_VOUCHER_TYPES
+                }).fetchall()
+                for r in rows:
+                    m_op_map[r[0]] = float(r[1])
 
             for l in bs_ledgers:
                 l_name, _, l_op_bal, l_is_deemed, _ = l
@@ -746,7 +798,7 @@ class AnalyticsService:
                 net_b = init_b + m_to_map.get(l_name, 0.0) - m_op_map.get(l_name, 0.0)
                 bs_bal_map[l_name] = net_b
 
-        # 5. Batch query movements for PL ledgers
+        # 5. Batch query movements for PL ledgers in chunks of 500
         pl_bal_map = {}
         if pl_ledgers:
             ref_d = to_date
@@ -765,14 +817,17 @@ class AnalyticsService:
                   AND NOT (v.voucher_type = ANY(:excluded_types))
                 GROUP BY le.ledger_name;
                 """
-                pl_rows = db.execute(text(sql_pl), {
-                    "company_id": company_id,
-                    "ledger_names": pl_ledgers,
-                    "fy_start": fy_start,
-                    "to_date": to_date,
-                    "excluded_types": EXCLUDED_VOUCHER_TYPES
-                }).fetchall()
-                pl_bal_map = {r[0]: float(r[1]) for r in pl_rows}
+                for i in range(0, len(pl_ledgers), CHUNK_SIZE):
+                    chunk = pl_ledgers[i:i + CHUNK_SIZE]
+                    rows = db.execute(text(sql_pl), {
+                        "company_id": company_id,
+                        "ledger_names": chunk,
+                        "fy_start": fy_start,
+                        "to_date": to_date,
+                        "excluded_types": EXCLUDED_VOUCHER_TYPES
+                    }).fetchall()
+                    for r in rows:
+                        pl_bal_map[r[0]] = float(r[1])
 
         # Combine all ledger balances into master map
         master_bal = {}

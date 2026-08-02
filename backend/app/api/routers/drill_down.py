@@ -36,6 +36,7 @@ class CompanyResponse(BaseModel):
     start_date: str | None = None
     end_date: str | None = None
     last_sync_time: str | None = None
+    latest_voucher_date: str | None = None
     has_gst: bool = False
     has_stock: bool = False
     is_integrated: bool = True
@@ -218,6 +219,10 @@ def list_companies(
             UserCompanyAssociation.user_id == current_user.user_id
         ).order_by(Company.name).all()
         
+    # Batch query max voucher dates for all companies
+    max_vch_rows = db.execute(text("SELECT company_id, MAX(date) FROM vouchers GROUP BY company_id")).fetchall()
+    max_vch_map = {str(r[0]): r[1] for r in max_vch_rows}
+
     return [
         CompanyResponse(
             company_id=str(c.company_id),
@@ -225,6 +230,7 @@ def list_companies(
             start_date=c.start_date.isoformat() if c.start_date else None,
             end_date=c.end_date.isoformat() if c.end_date else None,
             last_sync_time=c.last_sync_time.isoformat() if c.last_sync_time else None,
+            latest_voucher_date=max_vch_map.get(str(c.company_id)).isoformat() if max_vch_map.get(str(c.company_id)) else None,
             has_gst=c.has_gst or False,
             has_stock=c.has_stock or False,
             is_integrated=c.is_integrated if c.is_integrated is not None else True,

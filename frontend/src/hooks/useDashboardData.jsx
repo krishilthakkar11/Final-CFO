@@ -287,10 +287,58 @@ export function DashboardProvider({ children }) {
     }
   }, [selectedCompany, fetchAll]);
 
+  const getCurrentYearDates = useCallback(() => {
+    let refDate = new Date();
+    if (selectedCompany && selectedCompany.latest_voucher_date) {
+      const parsed = new Date(selectedCompany.latest_voucher_date);
+      if (!isNaN(parsed.getTime())) {
+        refDate = parsed;
+      }
+    } else if (selectedCompany && selectedCompany.last_sync_time) {
+      const parsed = new Date(selectedCompany.last_sync_time);
+      if (!isNaN(parsed.getTime())) {
+        refDate = parsed;
+      }
+    }
+
+    const year = refDate.getFullYear();
+    const month = refDate.getMonth() + 1; // 1-12
+    const day = refDate.getDate();
+
+    const fyStartYear = month >= 4 ? year : year - 1;
+    const fromDate = `${fyStartYear}-04-01`;
+
+    const daysInRefMonth = new Date(year, month, 0).getDate();
+    let targetMonthDate;
+
+    if (day >= daysInRefMonth) {
+      targetMonthDate = new Date(year, month, 0);
+    } else {
+      targetMonthDate = new Date(year, month - 1, 0);
+    }
+
+    const yyyy = targetMonthDate.getFullYear();
+    const mm = String(targetMonthDate.getMonth() + 1).padStart(2, '0');
+    const dd = String(targetMonthDate.getDate()).padStart(2, '0');
+    let toDate = `${yyyy}-${mm}-${dd}`;
+
+    if (toDate < fromDate) {
+      toDate = `${fyStartYear}-04-30`;
+    }
+
+    return { fromDate, toDate };
+  }, [selectedCompany]);
+
   // Period presets
   const setPreset = useCallback((preset) => {
     setActivePreset(preset);
     switch (preset) {
+      case 'Current Year': {
+        const { fromDate: cFrom, toDate: cTo } = getCurrentYearDates();
+        setFromDate(cFrom);
+        setToDate(cTo);
+        break;
+      }
       case 'FY 25-26':
         setFromDate('2025-04-01');
         setToDate('2026-03-31');
@@ -318,7 +366,7 @@ export function DashboardProvider({ children }) {
       default:
         break;
     }
-  }, []);
+  }, [getCurrentYearDates]);
 
   const setCustomDates = useCallback((from, to) => {
     setActivePreset(null);
@@ -330,6 +378,12 @@ export function DashboardProvider({ children }) {
   const setComparePreset = useCallback((preset) => {
     setCompareActivePreset(preset);
     switch (preset) {
+      case 'Current Year': {
+        const { fromDate: cFrom, toDate: cTo } = getCurrentYearDates();
+        setCompareFromDate(cFrom);
+        setCompareToDate(cTo);
+        break;
+      }
       case 'FY 25-26':
         setCompareFromDate('2025-04-01');
         setCompareToDate('2026-03-31');

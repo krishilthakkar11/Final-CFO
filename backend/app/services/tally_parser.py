@@ -54,39 +54,43 @@ def xml_to_dict(element) -> dict | list | str:
     return result
 
 class TallyParser:
-    def parse_and_register_companies(self, db: Session, raw_xml: str) -> list[Company]:
+    def parse_and_register_companies(self, db: Session, raw_xml: str, company_id_map: dict = None) -> list[Company]:
         """
-        Parses Tally's ListofCompanies XML response and registers/updates
-        them in the PostgreSQL database.
+        Parses Tally's active companies response and registers them in Postgres.
+        If company_id_map is provided, reuses existing company UUIDs for multi-database alignment.
         """
-        registered_companies = []
         try:
-            # Clean and parse XML
             cleaned_xml = clean_xml(raw_xml)
-            root = etree.fromstring(cleaned_xml.encode('utf-8'))
+            root = etree.fromstring(cleaned_xml.encode("utf-8"))
             
-            # Find all Company elements in the collection
-            # XPath search for <COMPANY> inside <COLLECTION>
-            companies_xml = root.xpath("//COMPANY")
+            registered_companies = []
             
-            for comp_node in companies_xml:
-                # Extract details
-                name_node = comp_node.find("NAME")
-                name = name_node.text.strip() if name_node is not None and name_node.text else None
-                
+            # Find all company nodes in Tally XML response
+            company_nodes = root.xpath("//COMPANY")
+            
+            if not company_nodes:
+                company_nodes = root.xpath("//COMPANYNAME")
+
+            for comp_node in company_nodes:
+                name = None
+                if comp_node.tag == "COMPANYNAME":
+                    name = comp_node.text.strip() if comp_node.text else None
+                else:
+                    name_node = comp_node.find("NAME")
+                    if name_node is not None and name_node.text:
+                        name = name_node.text.strip()
+                    else:
+                        name = comp_node.attrib.get("NAME")
+
                 if not name:
                     continue
-                
-                # Check GST capability
-                gst_node = comp_node.find("ISGSTON")
-                has_gst = gst_node.text.strip().lower() in ("yes", "true") if gst_node is not None and gst_node.text else False
-                
-                # Check inventory/stock capability (default to True if not explicit for now)
-                # In Tally XML, ISSIMPLEINVENTORYON can represent stock status
-                inv_node = comp_node.find("ISINVENTORYON")
-                has_stock = inv_node.text.strip().lower() in ("yes", "true") if inv_node is not None and inv_node.text else True
 
-                # Check if accounts are integrated with inventory
+                gst_node = comp_node.find("HASGST")
+                has_gst = gst_node.text.strip().lower() in ("yes", "true") if gst_node is not None and gst_node.text else True
+
+                stock_node = comp_node.find("HASSTOCK")
+                has_stock = stock_node.text.strip().lower() in ("yes", "true") if stock_node is not None and stock_node.text else True
+
                 integrated_node = comp_node.find("ISINTEGRATED")
                 is_integrated = integrated_node.text.strip().lower() in ("yes", "true") if integrated_node is not None and integrated_node.text else True
 
@@ -110,6 +114,8 @@ class TallyParser:
                 # Check if company already exists
                 company = db.query(Company).filter(Company.name == name).first()
                 
+                target_company_id = company_id_map.get(name) if company_id_map else None
+
                 if company:
                     # Update capabilities & sync metadata
                     company.has_gst = has_gst
@@ -120,16 +126,19 @@ class TallyParser:
                     print(f"Updating existing company: {name} (ID: {company.company_id})")
                 else:
                     # Insert new company
-                    company = Company(
-                        name=name,
-                        start_date=start_date,
-                        has_gst=has_gst,
-                        has_stock=has_stock,
-                        is_integrated=is_integrated,
-                        last_sync_time=datetime.datetime.now(datetime.timezone.utc)
-                    )
+                    company_kwargs = {
+                        "name": name,
+                        "start_date": start_date,
+                        "has_gst": has_gst,
+                        "has_stock": has_stock,
+                        "is_integrated": is_integrated,
+                        "last_sync_time": datetime.datetime.now(datetime.timezone.utc)
+                    }
+                    if target_company_id:
+                        company_kwargs["company_id"] = target_company_id
+                    company = Company(**company_kwargs)
                     db.add(company)
-                    print(f"Registering new company: {name}")
+                    print(f"Registering new company: {name} (ID: {company.company_id})")
                 
                 db.commit()
                 db.refresh(company)
@@ -833,7 +842,7 @@ class TallyParser:
                     voucher.reference_number = reference_number
                     voucher.party_ledger_name = party_ledger_name
                     voucher.narration = narration
-                    voucher.tally_fields = None
+                    voucher.tally_fields = xml_to_dict(node)
                     
                     # Cascade delete children
                     db.query(LedgerEntry).filter(LedgerEntry.voucher_id == voucher.voucher_id).delete()
@@ -848,7 +857,7 @@ class TallyParser:
                         party_ledger_name=party_ledger_name,
                         narration=narration,
                         tally_guid=tally_guid,
-                        tally_fields=None
+                        tally_fields=xml_to_dict(node)
                     )
                     db.add(voucher)
                     db.flush()

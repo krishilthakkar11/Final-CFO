@@ -543,6 +543,15 @@ def run_sync():
                 except Exception:
                     pass
 
+            # Rebuild monthly ledger summaries across target databases
+            from app.services.summary_builder import summary_builder
+            for label, db in db_sessions:
+                try:
+                    sum_count = summary_builder.rebuild_monthly_summaries(db, str(comp.company_id))
+                    print(f"  * Monthly ledger summaries rebuilt on {label} ({sum_count} summary rows).")
+                except Exception as ex:
+                    print(f"  (Warning: Failed to rebuild monthly summaries on {label}: {ex})")
+
             # Post-commit cache invalidation & background pre-warm
             from app.core.cache import cfo_cache
             from app.services.analytics_precompute import trigger_background_precompute

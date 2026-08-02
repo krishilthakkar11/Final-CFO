@@ -28,7 +28,7 @@ from app.models.stock_entry import StockEntry
 
 # How far back to go when syncing a brand new company for the first time.
 # Change this if you have companies with data older than 2010.
-BATCH_SYNC_START_YEAR = 2022
+BATCH_SYNC_START_YEAR = 2020
 
 
 # Batch size in months for fetching vouchers.
@@ -65,15 +65,38 @@ def get_target_sessions():
             
     return sessions
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
 def execute_on_all_dbs(db_sessions, store_fn, *args):
-    result_count = 0
-    for label, db in db_sessions:
+    if not db_sessions:
+        return 0
+
+    if len(db_sessions) == 1:
+        label, db = db_sessions[0]
         try:
             cnt = store_fn(db, *args)
-            if cnt:
-                result_count = cnt
+            return cnt if cnt else 0
         except Exception as e:
             print(f"    (Warning on {label}: {e})")
+            return 0
+
+    result_count = 0
+    def _worker(label, db):
+        try:
+            cnt = store_fn(db, *args)
+            return label, cnt if cnt else 0, None
+        except Exception as e:
+            return label, 0, e
+
+    with ThreadPoolExecutor(max_workers=len(db_sessions)) as executor:
+        futures = [executor.submit(_worker, label, db) for label, db in db_sessions]
+        for future in as_completed(futures):
+            label, cnt, err = future.result()
+            if err:
+                print(f"    (Warning on {label}: {err})")
+            elif cnt:
+                result_count = max(result_count, cnt)
+
     return result_count
 
 def run_sync():
@@ -93,10 +116,14 @@ def run_sync():
         
         # Step 2: Parse XML and register companies in all active databases
         companies = []
+        company_id_map = {}
         for label, db in db_sessions:
-            comps = tally_parser.parse_and_register_companies(db, raw_xml)
+            comps = tally_parser.parse_and_register_companies(db, raw_xml, company_id_map=company_id_map)
             if not companies:
                 companies = comps
+            for c in comps:
+                if c.name not in company_id_map:
+                    company_id_map[c.name] = str(c.company_id)
         
         print("\n--- BEGINNING MASTER DATA SYNC ---")
         for comp in companies:
@@ -531,6 +558,15 @@ def run_sync():
                     db.commit()
                 except Exception:
                     pass
+
+            # Rebuild monthly ledger summaries across target databases
+            from app.services.summary_builder import summary_builder
+            for label, db in db_sessions:
+                try:
+                    sum_count = summary_builder.rebuild_monthly_summaries(db, str(comp.company_id))
+                    print(f"  * Monthly ledger summaries rebuilt on {label} ({sum_count} summary rows).")
+                except Exception as ex:
+                    print(f"  (Warning: Failed to rebuild monthly summaries on {label}: {ex})")
 
             # Post-commit cache invalidation & background pre-warm
             from app.core.cache import cfo_cache
