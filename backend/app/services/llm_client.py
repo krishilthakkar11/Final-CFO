@@ -80,6 +80,7 @@ def _call_anthropic(system_prompt: str, user_prompt: str, max_tokens: int = 4000
     response = client.messages.create(
         model=settings.LLM_MODEL,
         max_tokens=max_tokens,
+        temperature=settings.LLM_TEMPERATURE,
         system=system_prompt,
         messages=[
             {"role": "user", "content": user_prompt},
@@ -226,6 +227,7 @@ def _call_anthropic_with_tools(
     response = client.messages.create(
         model=settings.LLM_MODEL,
         max_tokens=2500,
+        temperature=settings.LLM_TEMPERATURE,
         system=system_prompt,
         messages=messages,
         tools=anthropic_tools,
