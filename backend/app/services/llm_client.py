@@ -77,15 +77,19 @@ def _call_anthropic(system_prompt: str, user_prompt: str, max_tokens: int = 4000
 
     start_time = time.time()
 
-    response = client.messages.create(
+    # Build kwargs — temperature support varies by SDK version
+    create_kwargs = dict(
         model=settings.LLM_MODEL,
         max_tokens=max_tokens,
-        temperature=settings.LLM_TEMPERATURE,
         system=system_prompt,
-        messages=[
-            {"role": "user", "content": user_prompt},
-        ],
+        messages=[{"role": "user", "content": user_prompt}],
     )
+    try:
+        response = client.messages.create(temperature=settings.LLM_TEMPERATURE, **create_kwargs)
+    except TypeError:
+        # Older SDK: pass temperature via extra_body
+        create_kwargs["extra_body"] = {"temperature": settings.LLM_TEMPERATURE}
+        response = client.messages.create(**create_kwargs)
 
     duration_ms = int((time.time() - start_time) * 1000)
 
@@ -224,14 +228,20 @@ def _call_anthropic_with_tools(
         })
 
     start_time = time.time()
-    response = client.messages.create(
+    # Build kwargs — temperature support varies by SDK version
+    create_kwargs = dict(
         model=settings.LLM_MODEL,
         max_tokens=2500,
-        temperature=settings.LLM_TEMPERATURE,
         system=system_prompt,
         messages=messages,
         tools=anthropic_tools,
     )
+    try:
+        response = client.messages.create(temperature=settings.LLM_TEMPERATURE, **create_kwargs)
+    except TypeError:
+        # Older SDK: pass temperature via extra_body
+        create_kwargs["extra_body"] = {"temperature": settings.LLM_TEMPERATURE}
+        response = client.messages.create(**create_kwargs)
     duration_ms = int((time.time() - start_time) * 1000)
 
     token_count = 0
