@@ -81,7 +81,7 @@ export function DashboardProvider({ children }) {
     }
     const isSameCompany = selectedCompany && company && selectedCompany.company_id === company.company_id;
     setSelectedCompanyState(company);
-    setLoading(true);
+    setLoading(company ? true : false);
     setTrading(null);
     setCashFlow(null);
     setAssetsLiab(null);

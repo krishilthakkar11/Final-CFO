@@ -380,14 +380,16 @@ class AnalyticsService:
         mov_op_date_raw = self.get_ledger_movements_map(db, company_id, ledger_names, None, op_date - datetime.timedelta(days=1))
         mov_op_date_map = {lname: deb - cred for lname, (deb, cred) in mov_op_date_raw.items()}
 
-        # P&L movements within target FY
-        pl_fy_ref = (from_date if from_date is not None else to_date)
-        if pl_fy_ref.month in (1, 2, 3):
-            fy_start = datetime.date(pl_fy_ref.year - 1, 4, 1)
+        # P&L movements within target period (use from_date if explicitly provided, else fallback to fy_start)
+        if from_date is not None:
+            pl_start_date = from_date
         else:
-            fy_start = datetime.date(pl_fy_ref.year, 4, 1)
+            if to_date.month in (1, 2, 3):
+                pl_start_date = datetime.date(to_date.year - 1, 4, 1)
+            else:
+                pl_start_date = datetime.date(to_date.year, 4, 1)
 
-        pl_mov_raw = self.get_ledger_movements_map(db, company_id, ledger_names, fy_start, to_date)
+        pl_mov_raw = self.get_ledger_movements_map(db, company_id, ledger_names, pl_start_date, to_date)
         pl_mov_map = {lname: deb - cred for lname, (deb, cred) in pl_mov_raw.items()}
 
         results = {}
@@ -396,7 +398,7 @@ class AnalyticsService:
             op_val = float(op_bal) if op_bal is not None else 0.0
 
             if lgroup in pl_group_names:
-                if to_date < fy_start:
+                if to_date < pl_start_date:
                     results[lname] = 0.0
                 else:
                     results[lname] = pl_mov_map.get(lname, 0.0)
@@ -868,29 +870,40 @@ class AnalyticsService:
 
     def get_sales_purchase_trends(self, db: Session, company_id: str, from_date: datetime.date, to_date: datetime.date) -> List[Dict[str, Any]]:
         """
-        Groups Sales and Purchase transactions by month for trend charts.
+        Groups Sales and Purchase transactions by month for trend charts and AI narratives.
+        Uses recursive group-tree resolution for 'Sales Accounts' and 'Purchase Accounts' to ensure
+        100% accounting precision regardless of custom Tally voucher type names (e.g. TAX INVOICE, GST BILL).
         """
+        sales_ledgers = self.get_group_ledgers(db, company_id, ["Sales Accounts"])
+        purchase_ledgers = self.get_group_ledgers(db, company_id, ["Purchase Accounts"])
+
+        if not sales_ledgers and not purchase_ledgers:
+            return []
+
         sql = """
             SELECT 
                 TO_CHAR(v.date, 'YYYY-MM') AS month,
-                SUM(CASE WHEN v.voucher_type = 'Sales' THEN le.amount ELSE 0 END) AS sales_amount,
-                SUM(CASE WHEN v.voucher_type = 'Purchase' THEN le.amount ELSE 0 END) AS purchase_amount
+                COALESCE(SUM(CASE WHEN le.ledger_name = ANY(:sales_ledgers) THEN (CASE WHEN le.is_debit = false THEN le.amount ELSE -le.amount END) ELSE 0 END), 0) AS sales_amount,
+                COALESCE(SUM(CASE WHEN le.ledger_name = ANY(:purchase_ledgers) THEN (CASE WHEN le.is_debit = true THEN le.amount ELSE -le.amount END) ELSE 0 END), 0) AS purchase_amount
             FROM vouchers v
             JOIN ledger_entries le ON v.voucher_id = le.voucher_id
             WHERE v.company_id = :company_id
               AND v.date >= :from_date
               AND v.date <= :to_date
-              -- Filter out tax lines in voucher summary, only count party or direct sales splits
-              AND le.is_debit = (v.voucher_type = 'Purchase')  -- Debit for Purchase party/expense, Credit for Sales party/revenue
+              AND (le.ledger_name = ANY(:sales_ledgers) OR le.ledger_name = ANY(:purchase_ledgers))
+              AND NOT (v.voucher_type = ANY(:excluded_types))
             GROUP BY month
             ORDER BY month ASC;
         """
         result = db.execute(text(sql), {
             "company_id": company_id,
             "from_date": from_date,
-            "to_date": to_date
+            "to_date": to_date,
+            "sales_ledgers": sales_ledgers or ["__NON_EXISTENT__"],
+            "purchase_ledgers": purchase_ledgers or ["__NON_EXISTENT__"],
+            "excluded_types": EXCLUDED_VOUCHER_TYPES,
         }).fetchall()
-        
+
         return [
             {
                 "month": r[0],
@@ -899,6 +912,34 @@ class AnalyticsService:
             }
             for r in result
         ]
+
+    def get_quarterly_trends(self, db: Session, company_id: str, to_date: datetime.date) -> List[Dict[str, Any]]:
+        """
+        Returns quarterly sales, purchases, and profits for all completed/current quarters in the Financial Year up to to_date.
+        Q1 (Apr-Jun), Q2 (Jul-Sep), Q3 (Oct-Dec), Q4 (Jan-Mar).
+        """
+        fy_year = to_date.year if to_date.month >= 4 else to_date.year - 1
+
+        quarters = [
+            ("Q1", datetime.date(fy_year, 4, 1), datetime.date(fy_year, 6, 30)),
+            ("Q2", datetime.date(fy_year, 7, 1), datetime.date(fy_year, 9, 30)),
+            ("Q3", datetime.date(fy_year, 10, 1), datetime.date(fy_year, 12, 31)),
+            ("Q4", datetime.date(fy_year + 1, 1, 1), datetime.date(fy_year + 1, 3, 31)),
+        ]
+
+        q_results = []
+        for q_name, q_start, q_end in quarters:
+            if q_start <= to_date:
+                effective_end = min(q_end, to_date)
+                td = self.get_trading_details(db, company_id, q_start, effective_end)
+                q_results.append({
+                    "quarter": f"{q_name} FY {fy_year}-{str(fy_year + 1)[2:]}",
+                    "sales": td.get("sales_accounts", 0.0),
+                    "purchases": td.get("purchase_accounts", 0.0),
+                    "gross_profit": td.get("gross_profit", 0.0),
+                    "net_profit": td.get("net_profit", 0.0),
+                })
+        return q_results
 
     def get_accounting_ratios(
         self,

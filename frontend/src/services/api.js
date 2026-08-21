@@ -512,3 +512,120 @@ export async function exportMultiPDF(companyId, periods) {
   
   triggerBlobDownload(blob, filename);
 }
+
+// ─── Reports API ─────────────────────────────────────────────────────────────
+
+export async function generateReport(companyId, reportType, fromDate, toDate, forceRegenerate = false) {
+  return request('/reports/generate', {}, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      company_id: companyId,
+      report_type: reportType,
+      from_date: fromDate,
+      to_date: toDate,
+      force_regenerate: forceRegenerate,
+    }),
+  });
+}
+
+export async function listReports(companyId) {
+  return request('/reports/list', { company_id: companyId });
+}
+
+export async function getReport(reportId) {
+  return request(`/reports/${reportId}`);
+}
+
+export async function downloadReportPdf(reportId) {
+  const url = `${BASE_URL}/reports/${reportId}/pdf`;
+  const response = await fetch(url, { credentials: 'include' });
+  if (!response.ok) throw new Error('Failed to download PDF');
+  
+  const blob = await response.blob();
+  const disposition = response.headers.get('Content-Disposition') || '';
+  const filenameMatch = disposition.match(/filename="?([^";]+)"?/);
+  const filename = filenameMatch ? filenameMatch[1] : `Report_${reportId}.pdf`;
+  
+  triggerBlobDownload(blob, filename);
+}
+
+export async function deleteReport(reportId) {
+  return request(`/reports/${reportId}`, {}, {
+    method: 'DELETE',
+  });
+}
+
+// ─── AI Agent API ────────────────────────────────────────────────────────────
+
+export async function agentChat(companyId, prompt, agent = 'auto', conversationId = null, fileRefs = null) {
+  return request('/agent/chat', {}, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      company_id: companyId,
+      prompt,
+      agent,
+      conversation_id: conversationId,
+      file_refs: fileRefs,
+    }),
+  });
+}
+
+export async function uploadAgentFile(companyId, file, conversationId = null) {
+  const formData = new FormData();
+  formData.append('file', file);
+  if (companyId && companyId !== 'general') {
+    formData.append('company_id', companyId);
+  }
+  if (conversationId) {
+    formData.append('conversation_id', conversationId);
+  }
+
+  const res = await fetch(`${BASE_URL}/agent/upload`, {
+    method: 'POST',
+    body: formData,
+    credentials: 'include',
+  });
+
+  if (!res.ok) {
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.detail || 'File upload failed');
+  }
+
+  return res.json();
+}
+
+export async function getAgentConversations(companyId) {
+  const params = companyId && companyId !== 'general' ? { company_id: companyId } : {};
+  return request('/agent/conversations', params);
+}
+
+export async function getAgentMessages(conversationId) {
+  return request(`/agent/conversations/${conversationId}/messages`);
+}
+
+export async function updateAgentConversation(conversationId, title) {
+  return request(`/agent/conversations/${conversationId}`, {}, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title }),
+  });
+}
+
+export async function deleteAgentConversation(conversationId) {
+  return request(`/agent/conversations/${conversationId}`, {}, {
+    method: 'DELETE',
+  });
+}
+
+export async function translateMessage(text, targetLang = 'gu') {
+  return request('/agent/translate', {}, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, target_lang: targetLang }),
+  });
+}
+
+
+

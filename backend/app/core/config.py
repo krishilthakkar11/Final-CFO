@@ -30,6 +30,17 @@ class Settings(BaseSettings):
     SMTP_EMAIL: str | None = None
     SMTP_PASSWORD: str | None = None
 
+    # LLM Settings — supports OpenAI-compatible APIs AND Anthropic (Claude)
+    # LLM_PROVIDER: 'openai' for Gemini/OpenAI/Kimi/DeepSeek, 'anthropic' for Claude
+    LLM_PROVIDER: str = "openai"
+    LLM_API_KEY: str | None = None
+    LLM_BASE_URL: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    LLM_MODEL: str = "gemini-2.0-flash"
+    LLM_TEMPERATURE: float = 0.3
+
+    # Agent Settings
+    TAVILY_API_KEY: str | None = None
+
     model_config = SettingsConfigDict(
         env_file=env_path,
         env_file_encoding="utf-8",

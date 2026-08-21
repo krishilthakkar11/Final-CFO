@@ -39,6 +39,10 @@ from app.models.stock_entry import StockEntry
 from app.models.user import User
 from app.models.user_company import UserCompanyAssociation
 from app.models.audit_log import AuditLog
+from app.models.generated_report import GeneratedReport
+from app.models.monthly_ledger_summary import MonthlyLedgerSummary
+from app.models.agent_conversation import AgentConversation
+from app.models.agent_message import AgentMessage
 
 target_metadata = Base.metadata
 

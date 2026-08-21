@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useDashboard } from '../hooks/useDashboardData';
 import * as api from '../services/api';
+import { Building2, Presentation, Bot, Sparkles, ArrowRight, Search, ChevronDown, Check, LogOut, ShieldCheck, Zap } from 'lucide-react';
 
 export default function SelectCompany() {
   const { user, logout, updateUserAvatar } = useAuth();
@@ -111,11 +112,16 @@ export default function SelectCompany() {
     setIsOpen(false);
   };
 
-  const handleLaunch = () => {
+  const handleLaunchDashboard = () => {
     if (selected) {
       setSelectedCompany(selected);
       navigate('/');
     }
+  };
+
+  const handleLaunchAgent = () => {
+    setSelectedCompany(null);
+    navigate('/agent');
   };
 
   const handleLogout = async () => {
@@ -130,7 +136,7 @@ export default function SelectCompany() {
         setHighlightedIndex(0);
         e.preventDefault();
       } else if (e.key === 'Enter' && selected) {
-        handleLaunch();
+        handleLaunchDashboard();
       }
       return;
     }
@@ -146,16 +152,15 @@ export default function SelectCompany() {
       if (highlightedIndex >= 0 && highlightedIndex < filtered.length) {
         handleSelect(filtered[highlightedIndex]);
       } else if (selected) {
-        handleLaunch();
+        handleLaunchDashboard();
       }
     } else if (e.key === 'Escape') {
       setIsOpen(false);
     }
   };
 
-
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans select-none relative overflow-hidden">
+    <div className="min-h-screen bg-[#f8fafc] flex flex-col font-sans select-none relative overflow-x-hidden">
       {/* Hidden File Input for Profile Picture Upload */}
       <input
         type="file"
@@ -197,241 +202,250 @@ export default function SelectCompany() {
         </div>
       )}
 
-      {/* Background radial gradient glow elements matching CFO Lens light theme */}
-      <div className="absolute top-[-20%] left-[-20%] w-[60%] h-[60%] rounded-full bg-[#0d253d]/5 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-20%] w-[60%] h-[60%] rounded-full bg-indigo-500/5 blur-[120px] pointer-events-none" />
+      {/* Ambient Background Glows */}
+      <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-sky-200/30 blur-[140px] pointer-events-none" />
+      <div className="absolute top-[20%] right-[-10%] w-[45%] h-[45%] rounded-full bg-indigo-200/25 blur-[140px] pointer-events-none" />
+      <div className="absolute bottom-[-10%] left-[25%] w-[50%] h-[50%] rounded-full bg-sky-100/30 blur-[140px] pointer-events-none" />
 
-      {/* Header bar (Logout option) */}
-      <div className="flex items-center justify-between px-8 py-5 border-b border-slate-200/60 bg-white shadow-sm z-10">
+      {/* Top Header Bar */}
+      <header className="flex items-center justify-between px-6 md:px-10 py-4 border-b border-slate-200/70 bg-white/80 backdrop-blur-md shadow-xs z-20">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-white rounded-lg p-1 border border-slate-200/90 shadow-md flex items-center justify-center overflow-hidden shrink-0">
-            <img src="/shree_siya_logo_white.jpg" alt="Shree Siya Logo" className="w-full h-full object-contain rounded" />
+          <div className="w-9 h-9 bg-white rounded-lg p-1 border border-slate-200 shadow-sm flex items-center justify-center overflow-hidden shrink-0">
+            <img src="/shree_siya_logo_white.jpg" alt="Logo" className="w-full h-full object-contain rounded" />
           </div>
-          <span className="text-base font-black text-[#0d253d] uppercase tracking-wider">Shree Siya</span>
+          <div>
+            <span className="text-sm font-black text-[#0d253d] uppercase tracking-wider block">CFO Lens</span>
+            <span className="text-[10px] text-slate-400 font-semibold tracking-wide uppercase block">Executive Workspace</span>
+          </div>
         </div>
-        <button
-          onClick={handleLogout}
-          className="text-xs font-semibold text-slate-500 hover:text-rose-600 transition-all border border-slate-200 hover:border-rose-100 rounded-lg px-3.5 py-1.5 bg-white cursor-pointer shadow-sm hover:shadow-md"
-        >
-          Sign Out
-        </button>
-      </div>
 
-      {/* Main Workspace Selection Area */}
-      <div className="flex-1 flex flex-col items-center justify-start pt-8 md:pt-14 p-6 z-10 w-full max-w-[700px] mx-auto">
-        <div className="flex flex-col items-center text-center max-w-[600px] mb-6">
-          
-          {/* Big Profile Avatar Component */}
-          <div className="relative mb-3 flex flex-col items-center">
-            <div
-              onClick={handleAvatarClick}
-              title="Click for profile photo options"
-              className="relative w-24 h-24 md:w-28 md:h-28 rounded-full border-4 border-white shadow-2xl bg-[#0d253d] cursor-pointer group flex items-center justify-center select-none transition-all duration-200 hover:scale-105"
-            >
-              {avatar ? (
-                <img
-                  src={avatar}
-                  alt="User Profile Avatar"
-                  className="w-full h-full rounded-full object-cover"
-                />
-              ) : (
-                <div className="w-full h-full rounded-full bg-[#0d253d] flex items-center justify-center text-white font-extrabold text-2xl md:text-3xl tracking-wider">
-                  {user?.username ? user.username.substring(0, 2).toUpperCase() : 'CL'}
-                </div>
-              )}
-
-              {/* Hover Camera Icon Overlay */}
-              <div className="absolute inset-0 rounded-full bg-black/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center transition-opacity duration-150 text-white gap-0.5">
-                <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                  <circle cx="12" cy="13" r="4" />
-                </svg>
-                <span className="text-[10px] font-bold uppercase tracking-wider">Edit</span>
-              </div>
+        {/* User Info & Sign Out */}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+            <div className="w-6 h-6 rounded-full bg-[#0d253d] text-white font-bold text-[10px] flex items-center justify-center overflow-hidden">
+              {avatar ? <img src={avatar} alt="avatar" className="w-full h-full object-cover" /> : user?.username?.substring(0, 2).toUpperCase()}
             </div>
-
-            {/* Profile Dropdown Options Menu */}
-            {showMenu && (
-              <>
-                <div className="fixed inset-0 z-[110]" onClick={() => setShowMenu(false)} />
-                <div className="absolute top-28 z-[120] bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 w-44 text-xs text-slate-700 font-semibold animate-fadeIn">
-                  <button
-                    onClick={handleViewClick}
-                    className="w-full text-left px-3.5 py-2 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                    View Photo
-                  </button>
-                  <button
-                    onClick={handleUploadClick}
-                    className="w-full text-left px-3.5 py-2 hover:bg-slate-100 flex items-center gap-2.5 cursor-pointer"
-                  >
-                    <svg className="w-4 h-4 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
-                      <circle cx="12" cy="13" r="4" />
-                    </svg>
-                    Change Photo
-                  </button>
-                  {avatar && (
-                    <button
-                      onClick={handleRemovePhoto}
-                      className="w-full text-left px-3.5 py-2 hover:bg-rose-50 text-rose-600 flex items-center gap-2.5 cursor-pointer border-t border-slate-100 mt-1"
-                    >
-                      <svg className="w-4 h-4 text-rose-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                        <polyline points="3 6 5 6 21 6" />
-                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                      </svg>
-                      Remove Photo
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
+            <span className="font-semibold text-slate-700 hidden sm:inline">{user?.username}</span>
           </div>
 
-          <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight mb-1">
-            Welcome, <span className="text-[#0d253d]">{user?.username}</span>
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-rose-600 transition-all border border-slate-200 hover:border-rose-200 rounded-xl px-3.5 py-1.5 bg-white cursor-pointer shadow-2xs hover:shadow-xs"
+          >
+            <LogOut size={13} />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace Hub Area */}
+      <main className="flex-1 flex flex-col items-center justify-center p-6 md:p-10 z-10 w-full max-w-6xl mx-auto">
+        {/* Hub Title Banner */}
+        <div className="text-center max-w-2xl mb-8 md:mb-12">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-sky-100 text-sky-800 border border-sky-200 mb-3 shadow-2xs">
+            <Sparkles size={12} className="text-sky-600" />
+            <span>Unified Executive Workspace</span>
+          </div>
+          <h1 className="text-3xl md:text-4xl font-extrabold text-slate-900 tracking-tight">
+            Where would you like to begin?
           </h1>
-          <p className="text-slate-500 text-xs md:text-sm">
-            Search and select a company workspace to load your executive dashboard.
+          <p className="text-slate-500 text-sm md:text-base mt-2 leading-relaxed">
+            Select a company to view financial analytics, launch the AI presentation studio, or chat with your CFO agent.
           </p>
         </div>
 
-        {isCompaniesLoading ? (
-          <div className="w-full max-w-[550px] flex flex-col items-center justify-center p-8 gap-3 bg-white border border-slate-200/80 rounded-2xl shadow-sm animate-pulse">
-            <svg className="animate-spin h-7 w-7 text-[#0d253d]" fill="none" viewBox="0 0 24 24">
-              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-            </svg>
-            <span className="text-slate-500 text-xs font-semibold tracking-wide">Loading available workspaces...</span>
-          </div>
-        ) : companies.length > 0 ? (
-          <div className="w-full flex flex-col items-center gap-4">
-            
-            {/* Search Dropdown / Combobox */}
-            <div ref={dropdownRef} className="relative w-full max-w-[550px]">
-              <label className="text-[11px] font-bold text-slate-400 tracking-[0.3px] uppercase block mb-1.5 ml-1">
-                Company Workspace
-              </label>
-              
-              <div className="relative">
-                {/* Search Input Box */}
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => {
-                    setSearchQuery(e.target.value);
-                    setIsOpen(true);
-                    if (selected && e.target.value !== selected.name) {
-                      setSelected(null);
-                    }
-                  }}
-                  onFocus={() => setIsOpen(true)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Type to search e.g. AUM INFRA"
-                  className="w-full bg-white border border-slate-200 focus:border-[#0d253d] focus:ring-4 focus:ring-[#0d253d]/10 outline-none rounded-xl pl-11 pr-10 py-3.5 text-sm text-slate-800 placeholder-slate-400 transition-all font-sans shadow-sm"
-                />
-                
-                {/* Left Search Icon */}
-                <div className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400">
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-                  </svg>
+        {/* 3-Card Workspace Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full items-stretch">
+          
+          {/* CARD 1: Financial Analytics Dashboard */}
+          <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-sky-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-sky-500/10 transition-all duration-300 group">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0d253d] to-[#1e3a5f] text-white flex items-center justify-center shadow-md">
+                  <Building2 size={22} />
                 </div>
-
-                {/* Right Arrow/Dropdown Indicator */}
-                <div 
-                  onClick={() => setIsOpen(!isOpen)} 
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer transition-colors"
-                >
-                  <svg className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-                  </svg>
-                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 text-slate-600 border border-slate-200">
+                  Analytics
+                </span>
               </div>
 
-              {/* Search results dropdown panel with custom scrollbar */}
-              {isOpen && (
-                <div className="absolute left-0 right-0 mt-2 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 overflow-hidden font-sans">
-                  <div className="max-h-[260px] overflow-y-auto custom-dropdown-scrollbar">
-                    {filtered.length > 0 ? (
-                      filtered.map((c, index) => {
-                        const isHighlighted = index === highlightedIndex;
-                        const isSelected = selected?.company_id === c.company_id;
-                        return (
-                          <div
-                            key={c.company_id}
-                            ref={(el) => (itemRefs.current[index] = el)}
-                            onClick={() => handleSelect(c)}
-                            onMouseEnter={() => setHighlightedIndex(index)}
-                            className={`px-4 py-3.5 text-sm border-b border-slate-50 last:border-b-0 cursor-pointer transition-colors flex items-center justify-between ${
-                              isHighlighted
-                                ? 'bg-sky-100/90 text-[#0d253d] font-semibold border-l-4 border-[#0d253d]'
-                                : isSelected
-                                ? 'bg-sky-50 text-[#0d253d] font-semibold'
-                                : 'text-slate-700 hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <svg className={`w-4 h-4 ${isSelected || isHighlighted ? 'text-[#0d253d]' : 'text-slate-400'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2-2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                              </svg>
-                              <span>{c.name}</span>
-                            </div>
-                            {isSelected && (
-                              <svg className="w-4 h-4 text-[#0d253d]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                              </svg>
-                            )}
-                          </div>
-                        );
-                      })
-                    ) : (
-                      <div className="px-4 py-6 text-center text-slate-400 text-xs italic">
-                        No matching company workspaces found
-                      </div>
-                    )}
+              <h2 className="text-lg font-bold text-slate-900 group-hover:text-[#0d253d] transition-colors">
+                Financial Dashboard
+              </h2>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Explore real-time P&L, balance sheets, cash flow trends, and accounting ratios from your Tally data.
+              </p>
+
+              {/* Company Selection Combobox */}
+              <div className="mt-5" ref={dropdownRef}>
+                <label className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                  Select Company
+                </label>
+                
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setIsOpen(true);
+                      if (selected && e.target.value !== selected.name) {
+                        setSelected(null);
+                      }
+                    }}
+                    onFocus={() => setIsOpen(true)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Search company e.g. AUM INFRA"
+                    className="w-full bg-slate-50 border border-slate-200 focus:border-[#0d253d] focus:bg-white focus:ring-3 focus:ring-sky-500/10 outline-none rounded-xl pl-9 pr-8 py-2.5 text-xs text-slate-800 placeholder-slate-400 font-medium transition-all shadow-2xs"
+                  />
+                  <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <div
+                    onClick={() => setIsOpen(!isOpen)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                  >
+                    <ChevronDown size={14} className={`transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`} />
                   </div>
-
                 </div>
-              )}
 
+                {/* Dropdown Menu */}
+                {isOpen && (
+                  <div className="relative mt-1">
+                    <div className="absolute left-0 right-0 top-0 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 max-h-48 overflow-y-auto">
+                      {filtered.length > 0 ? (
+                        filtered.map((c, index) => {
+                          const isSelected = selected?.company_id === c.company_id;
+                          const isHighlighted = index === highlightedIndex;
+                          return (
+                            <div
+                              key={c.company_id}
+                              ref={(el) => (itemRefs.current[index] = el)}
+                              onClick={() => handleSelect(c)}
+                              className={`px-3.5 py-2.5 text-xs border-b border-slate-50 last:border-b-0 cursor-pointer flex items-center justify-between ${
+                                isSelected || isHighlighted ? 'bg-sky-50 text-[#0d253d] font-semibold' : 'text-slate-700 hover:bg-slate-50'
+                              }`}
+                            >
+                              <span className="truncate">{c.name}</span>
+                              {isSelected && <Check size={14} className="text-sky-600 shrink-0" />}
+                            </div>
+                          );
+                        })
+                      ) : (
+                        <div className="px-4 py-4 text-center text-slate-400 text-xs italic">
+                          No matching companies found
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Launch Workspace Button */}
             <button
-              onClick={handleLaunch}
+              onClick={handleLaunchDashboard}
               disabled={!selected}
-              className={`w-full max-w-[550px] py-4 rounded-xl text-white font-bold text-sm transition-all flex items-center justify-center gap-2 cursor-pointer mt-3 ${
+              className={`w-full mt-6 py-3 rounded-xl text-white font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer shadow-md ${
                 selected
-                  ? 'bg-[#0d253d] hover:bg-[#08192a] active:bg-[#05111c] shadow-lg shadow-slate-900/10 hover:translate-y-[-1px]'
-                  : 'bg-slate-300 cursor-not-allowed opacity-75'
+                  ? 'bg-[#0d253d] hover:bg-[#163757] shadow-slate-900/10 hover:translate-y-[-1px]'
+                  : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-75'
               }`}
             >
-              <span>Launch Workspace</span>
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+              <span>Enter Dashboard</span>
+              <ArrowRight size={14} />
             </button>
-            
           </div>
-        ) : (
-          <div className="w-full max-w-[500px] p-8 text-center bg-white border border-dashed border-slate-200 rounded-2xl shadow-sm">
-            <div className="w-12 h-12 bg-slate-50 border border-slate-100 rounded-xl flex items-center justify-center text-slate-400 mx-auto mb-4">
-              <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.5">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
+
+          {/* CARD 2: AI Presentation Studio */}
+          <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-sky-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-sky-500/10 transition-all duration-300 group">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md">
+                  <Presentation size={22} />
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-100">
+                  PPT Studio
+                </span>
+              </div>
+
+              <h2 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                AI Presentation Studio
+              </h2>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Build presentations from any text, proposal, or notes with AI templates, visual drag-and-drop canvas, and PowerPoint (.pptx) download.
+              </p>
+
+              {/* Feature Highlights */}
+              <div className="mt-5 space-y-2 bg-slate-50 rounded-2xl p-3.5 text-xs text-slate-600 font-medium border border-slate-100">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
+                  <span>Executive & Modern Deck Templates</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                  <span>Drag & Drop Slide Visual Editor</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  <span>One-Click Editable .PPTX & PDF Export</span>
+                </div>
+              </div>
             </div>
-            <h3 className="text-base font-bold text-slate-800">No workspaces assigned</h3>
-            <p className="text-xs text-slate-400 mt-2 max-w-[300px] mx-auto leading-relaxed">
-              Your account does not have any company workspaces mapped yet. Please contact the Main Administrator to assign companies.
-            </p>
+
+            <button
+              onClick={() => navigate('/presentation-studio')}
+              className="w-full mt-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-slate-900/10 hover:translate-y-[-1px] transition-all cursor-pointer"
+            >
+              <span>Launch Presentation Studio</span>
+              <ArrowRight size={14} />
+            </button>
           </div>
-        )}
-      </div>
+
+          {/* CARD 3: CFO AI Agent */}
+          <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-indigo-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group">
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white flex items-center justify-center shadow-md">
+                  <Bot size={22} />
+                </div>
+                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  AI Copilot
+                </span>
+              </div>
+
+              <h2 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
+                CFO AI Agent
+              </h2>
+              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
+                Chat with your financial AI assistant for deep data insights, tax & GST questions, live web search, and auto-generated reports.
+              </p>
+
+              {/* Agent Capabilities */}
+              <div className="mt-5 space-y-2 bg-slate-50 rounded-2xl p-3.5 text-xs text-slate-600 font-medium border border-slate-100">
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Zap size={13} className="text-amber-500" />
+                  <span>Instant financial answers in plain English</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <Sparkles size={13} className="text-indigo-500" />
+                  <span>Live internet search & market news</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-700">
+                  <ShieldCheck size={13} className="text-emerald-500" />
+                  <span>Automated PDF health reports</span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleLaunchAgent}
+              className="w-full mt-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-slate-900/10 hover:translate-y-[-1px] transition-all cursor-pointer"
+            >
+              <span>Open AI Agent</span>
+              <ArrowRight size={14} />
+            </button>
+          </div>
+
+        </div>
+      </main>
     </div>
   );
 }
