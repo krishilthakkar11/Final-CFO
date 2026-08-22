@@ -1,6 +1,40 @@
 import time
 from app.core.config import settings
 
+# ─── Pricing map (USD per million tokens) ────────────────────────────────────
+# Keys are model name prefixes (lowercased). First match wins.
+_PRICING_MAP = [
+    # Claude Haiku 4.5 / haiku-4
+    ("claude-haiku-4",   {"input": 0.80,  "output": 4.00}),
+    # Claude Haiku 3.5 / haiku-3
+    ("claude-haiku-3",   {"input": 0.80,  "output": 4.00}),
+    # Claude Sonnet 3.5 / 3.7 / 4
+    ("claude-sonnet",    {"input": 3.00,  "output": 15.00}),
+    # Claude Opus 4
+    ("claude-opus",      {"input": 15.00, "output": 75.00}),
+    # Gemini 2.0 Flash
+    ("gemini-2.0-flash", {"input": 0.075, "output": 0.30}),
+    # Gemini 1.5 Flash
+    ("gemini-1.5-flash", {"input": 0.075, "output": 0.30}),
+    # Gemini 1.5 Pro
+    ("gemini-1.5-pro",   {"input": 1.25,  "output": 5.00}),
+    # Generic GPT-4o
+    ("gpt-4o",           {"input": 2.50,  "output": 10.00}),
+    # Fallback
+    ("default",          {"input": 1.00,  "output": 4.00}),
+]
+
+
+def _calculate_cost(model_name: str, input_tokens: int, output_tokens: int) -> float:
+    """Calculate USD cost for a given model and token counts."""
+    model_lower = (model_name or "").lower()
+    rates = next(
+        (r for key, r in _PRICING_MAP if model_lower.startswith(key)),
+        _PRICING_MAP[-1][1],  # fallback
+    )
+    cost = (input_tokens / 1_000_000 * rates["input"]) + (output_tokens / 1_000_000 * rates["output"])
+    return round(cost, 8)
+
 
 def call_llm(system_prompt: str, user_prompt: str, max_tokens: int = 4000) -> dict:
     """
@@ -52,17 +86,24 @@ def _call_openai_compatible(system_prompt: str, user_prompt: str, max_tokens: in
 
     duration_ms = int((time.time() - start_time) * 1000)
 
-    token_count = 0
-    if response.usage and response.usage.completion_tokens:
-        token_count = response.usage.completion_tokens
+    input_tokens = 0
+    output_tokens = 0
+    if response.usage:
+        input_tokens = response.usage.prompt_tokens or 0
+        output_tokens = response.usage.completion_tokens or 0
 
     content = ""
     if response.choices and len(response.choices) > 0:
         content = response.choices[0].message.content or ""
 
+    cost_usd = _calculate_cost(settings.LLM_MODEL, input_tokens, output_tokens)
+
     return {
         "text": content,
-        "token_count": token_count,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "token_count": output_tokens,  # kept for backward compat
+        "cost_usd": cost_usd,
         "duration_ms": duration_ms,
         "model_name": settings.LLM_MODEL,
         "temperature": settings.LLM_TEMPERATURE,
@@ -93,17 +134,24 @@ def _call_anthropic(system_prompt: str, user_prompt: str, max_tokens: int = 4000
 
     duration_ms = int((time.time() - start_time) * 1000)
 
-    token_count = 0
+    input_tokens = 0
+    output_tokens = 0
     if response.usage:
-        token_count = response.usage.output_tokens or 0
+        input_tokens = response.usage.input_tokens or 0
+        output_tokens = response.usage.output_tokens or 0
 
     content = ""
     if response.content and len(response.content) > 0:
         content = response.content[0].text or ""
 
+    cost_usd = _calculate_cost(settings.LLM_MODEL, input_tokens, output_tokens)
+
     return {
         "text": content,
-        "token_count": token_count,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "token_count": output_tokens,  # kept for backward compat
+        "cost_usd": cost_usd,
         "duration_ms": duration_ms,
         "model_name": settings.LLM_MODEL,
         "temperature": settings.LLM_TEMPERATURE,
@@ -177,9 +225,11 @@ def _call_openai_with_tools(
     )
     duration_ms = int((time.time() - start_time) * 1000)
 
-    token_count = 0
-    if response.usage and response.usage.completion_tokens:
-        token_count = response.usage.completion_tokens
+    input_tokens = 0
+    output_tokens = 0
+    if response.usage:
+        input_tokens = response.usage.prompt_tokens or 0
+        output_tokens = response.usage.completion_tokens or 0
 
     text = ""
     if response.choices and response.choices[0].message.content:
@@ -197,10 +247,15 @@ def _call_openai_with_tools(
                 "arguments": args,
             })
 
+    cost_usd = _calculate_cost(settings.LLM_MODEL, input_tokens, output_tokens)
+
     return {
         "text": text,
         "tool_calls": parsed_tool_calls,
-        "token_count": token_count,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "token_count": output_tokens,  # kept for backward compat
+        "cost_usd": cost_usd,
         "duration_ms": duration_ms,
         "model_name": settings.LLM_MODEL,
         "temperature": settings.LLM_TEMPERATURE,
@@ -244,9 +299,11 @@ def _call_anthropic_with_tools(
         response = client.messages.create(**create_kwargs)
     duration_ms = int((time.time() - start_time) * 1000)
 
-    token_count = 0
+    input_tokens = 0
+    output_tokens = 0
     if response.usage:
-        token_count = response.usage.output_tokens or 0
+        input_tokens = response.usage.input_tokens or 0
+        output_tokens = response.usage.output_tokens or 0
 
     text = ""
     parsed_tool_calls = []
@@ -259,10 +316,15 @@ def _call_anthropic_with_tools(
                 "arguments": block.input if isinstance(block.input, dict) else {},
             })
 
+    cost_usd = _calculate_cost(settings.LLM_MODEL, input_tokens, output_tokens)
+
     return {
         "text": text,
         "tool_calls": parsed_tool_calls,
-        "token_count": token_count,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "token_count": output_tokens,  # kept for backward compat
+        "cost_usd": cost_usd,
         "duration_ms": duration_ms,
         "model_name": settings.LLM_MODEL,
         "temperature": settings.LLM_TEMPERATURE,

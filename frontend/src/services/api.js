@@ -630,5 +630,6 @@ export async function translateMessage(text, targetLang = 'gu') {
   });
 }
 
-
-
+export async function getAgentUsageStats() {
+  return request('/agent/usage-stats');
+}

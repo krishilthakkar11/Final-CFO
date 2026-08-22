@@ -13,6 +13,7 @@ export default function AgentChatArea({
   onSendMessage,
   onStopMessage,
   onToggleSidebar,
+  usageRefreshKey,
 }) {
   const [activeAgent, setActiveAgent] = useState('auto');
   const [placeholderQuery, setPlaceholderQuery] = useState('');
@@ -41,6 +42,7 @@ export default function AgentChatArea({
         onSelectCompany={onSelectCompany}
         onToggleSidebar={onToggleSidebar}
         activeAgent={activeAgent}
+        usageRefreshKey={usageRefreshKey}
       />
 
       {/* Messages Scroll Area */}

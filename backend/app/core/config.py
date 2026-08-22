@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Agent Settings
     TAVILY_API_KEY: str | None = None
 
+    # AI Credit Tracking — set this to your current Anthropic prepaid balance.
+    # Update whenever you top up on console.anthropic.com and restart the server.
+    AI_BUDGET_USD: float = 20.0
+
     model_config = SettingsConfigDict(
         env_file=env_path,
         env_file_encoding="utf-8",

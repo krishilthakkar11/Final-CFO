@@ -13,6 +13,8 @@ export default function AgentPage() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  // Increment this after every AI response to trigger AgentNav credit widget refresh
+  const [usageRefreshKey, setUsageRefreshKey] = useState(0);
   const abortControllerRef = useRef(null);
   const isSendingRef = useRef(false);
 
@@ -165,6 +167,9 @@ export default function AgentPage() {
 
       setMessages((prev) => [...prev, assistantMsg]);
 
+      // Refresh the credit widget in AgentNav
+      setUsageRefreshKey((k) => k + 1);
+
       // If this was a new conversation, update state and reload conversations list
       if (!selectedConversation && res.conversation_id) {
         const newConv = {
@@ -227,6 +232,7 @@ export default function AgentPage() {
         onSendMessage={handleSendMessage}
         onStopMessage={handleStopMessage}
         onToggleSidebar={() => setMobileSidebarOpen((prev) => !prev)}
+        usageRefreshKey={usageRefreshKey}
       />
     </div>
   );

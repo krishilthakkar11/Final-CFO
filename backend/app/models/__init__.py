@@ -20,6 +20,7 @@ from app.models.stock_entry import StockEntry
 from app.models.unit import Unit
 from app.models.currency import Currency
 from app.models.audit_log import AuditLog
+from app.models.ai_usage_log import AiUsageLog
 
 __all__ = [
     "Company",
@@ -41,4 +42,5 @@ __all__ = [
     "Unit",
     "Currency",
     "AuditLog",
+    "AiUsageLog",
 ]

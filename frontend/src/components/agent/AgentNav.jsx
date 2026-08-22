@@ -12,7 +12,10 @@ import {
   LayoutGrid,
   ArrowUpRight,
   Sparkles,
+  Coins,
+  AlertTriangle,
 } from 'lucide-react';
+import { getAgentUsageStats } from '../../services/api';
 
 export default function AgentNav({
   selectedConversation,
@@ -22,10 +25,21 @@ export default function AgentNav({
   onSelectCompany,
   onToggleSidebar,
   activeAgent,
+  usageRefreshKey,
 }) {
   const navigate = useNavigate();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const [usageStats, setUsageStats] = useState(null);
+
+  // Fetch usage stats on mount and whenever usageRefreshKey changes (after each AI response)
+  useEffect(() => {
+    let cancelled = false;
+    getAgentUsageStats()
+      .then((data) => { if (!cancelled && data) setUsageStats(data); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [usageRefreshKey]);
 
   // Close dropdown on click outside
   useEffect(() => {
@@ -211,6 +225,49 @@ export default function AgentNav({
           <Bot size={13} className="text-indigo-400" />
           <span>{activeAgent || 'Auto'}</span>
         </div>
+
+        {/* ── Claude API Credit Widget ─────────────────────────── */}
+        {usageStats && (() => {
+          const pct = usageStats.budget_usd > 0
+            ? (usageStats.remaining_usd / usageStats.budget_usd) * 100
+            : 100;
+          const isLow = pct < 20;
+          const isCritical = pct < 5;
+          const barColor = isCritical
+            ? 'bg-red-500'
+            : isLow
+              ? 'bg-orange-400'
+              : 'bg-emerald-400';
+          const textColor = isCritical
+            ? 'text-red-400'
+            : isLow
+              ? 'text-orange-400'
+              : 'text-emerald-400';
+          const borderColor = isCritical
+            ? 'border-red-500/30'
+            : isLow
+              ? 'border-orange-400/30'
+              : 'border-emerald-500/20';
+          const bgColor = isCritical
+            ? 'bg-red-500/10'
+            : isLow
+              ? 'bg-orange-400/10'
+              : 'bg-emerald-500/8';
+
+          return (
+            <div
+              title={`Budget: $${usageStats.budget_usd.toFixed(2)} | Spent: $${usageStats.total_spent_usd.toFixed(4)} | Last call: $${usageStats.last_call_cost_usd.toFixed(5)}\nTotal calls: ${usageStats.total_calls}`}
+              className={`hidden md:flex items-center gap-1.5 px-2 py-1 rounded-lg border ${bgColor} ${borderColor} cursor-default select-none`}
+            >
+              {isLow
+                ? <AlertTriangle size={11} className={textColor} />
+                : <Coins size={11} className={textColor} />}
+              <span className={`text-[11px] font-bold tabular-nums ${textColor}`}>
+                ${usageStats.remaining_usd.toFixed(3)}
+              </span>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

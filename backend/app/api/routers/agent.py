@@ -8,12 +8,14 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
+from app.core.config import settings
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.models.company import Company
 from app.models.user_company import UserCompanyAssociation
 from app.models.agent_conversation import AgentConversation
 from app.models.agent_message import AgentMessage
+from app.models.ai_usage_log import AiUsageLog
 from app.services.agent.graph import agent_graph
 
 router = APIRouter()
@@ -223,12 +225,66 @@ def agent_chat(
     conversation.updated_at = datetime.datetime.utcnow()
     db.commit()
     
+    # 6. Log cost to ai_usage_log (if cost data available)
+    if isinstance(meta, dict) and meta.get("cost_usd") is not None:
+        try:
+            usage_row = AiUsageLog(
+                model_name=meta.get("model_name"),
+                agent_type=agent_used,
+                input_tokens=meta.get("input_tokens") or 0,
+                output_tokens=meta.get("output_tokens") or (meta.get("token_count") or 0),
+                cost_usd=meta.get("cost_usd", 0.0),
+            )
+            db.add(usage_row)
+            db.commit()
+        except Exception as log_err:
+            # Non-fatal — never break the chat response over a logging failure
+            print(f"[usage_log] Failed to log usage: {log_err}")
+
     return ChatResponse(
         conversation_id=str(conversation.id),
         response=ai_content,
         agent_used=agent_used,
         metadata=meta,
     )
+
+
+@router.get("/usage-stats")
+def get_usage_stats(
+    db: Annotated[Session, Depends(get_db)],
+    current_user: Annotated[User, Depends(get_current_user)],
+):
+    """
+    Returns AI API usage statistics:
+    - budget_usd: configured spending budget (AI_BUDGET_USD in .env)
+    - total_spent_usd: cumulative cost tracked by this app
+    - remaining_usd: budget - spent
+    - total_calls: total number of AI agent invocations logged
+    - last_call_cost_usd: cost of the most recent call
+    """
+    from sqlalchemy import func
+
+    total_spent = db.query(func.coalesce(func.sum(AiUsageLog.cost_usd), 0.0)).scalar() or 0.0
+    total_calls = db.query(func.count(AiUsageLog.id)).scalar() or 0
+
+    last_row = (
+        db.query(AiUsageLog)
+        .order_by(AiUsageLog.created_at.desc())
+        .first()
+    )
+    last_call_cost = last_row.cost_usd if last_row else 0.0
+
+    budget = settings.AI_BUDGET_USD
+    remaining = max(0.0, budget - total_spent)
+
+    return {
+        "budget_usd": round(budget, 4),
+        "total_spent_usd": round(total_spent, 6),
+        "remaining_usd": round(remaining, 6),
+        "total_calls": total_calls,
+        "last_call_cost_usd": round(last_call_cost, 6),
+        "low_balance": remaining < (budget * 0.20),  # warn at 20% remaining
+    }
 
 
 @router.post("/upload")

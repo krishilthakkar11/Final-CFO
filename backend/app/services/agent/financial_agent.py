@@ -312,6 +312,9 @@ def financial_agent(state: AgentState) -> dict:
                 "period_to": global_to_date.isoformat(),
                 "model_name": response.get("model_name"),
                 "token_count": response.get("token_count"),
+                "input_tokens": response.get("input_tokens", 0),
+                "output_tokens": response.get("output_tokens", 0),
+                "cost_usd": response.get("cost_usd", 0.0),
                 "duration_ms": response.get("duration_ms"),
             }
         }

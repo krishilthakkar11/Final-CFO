@@ -28,6 +28,9 @@ def chat_agent(state: AgentState) -> dict:
         "metadata": {
             "model_name": llm_response.get("model_name"),
             "token_count": llm_response.get("token_count"),
+            "input_tokens": llm_response.get("input_tokens", 0),
+            "output_tokens": llm_response.get("output_tokens", 0),
+            "cost_usd": llm_response.get("cost_usd", 0.0),
             "duration_ms": llm_response.get("duration_ms"),
         }
     }

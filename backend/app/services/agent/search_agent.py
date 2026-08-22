@@ -43,6 +43,9 @@ def search_agent(state: AgentState) -> dict:
             "search_performed": bool(settings.TAVILY_API_KEY),
             "model_name": response.get("model_name"),
             "token_count": response.get("token_count"),
+            "input_tokens": response.get("input_tokens", 0),
+            "output_tokens": response.get("output_tokens", 0),
+            "cost_usd": response.get("cost_usd", 0.0),
             "duration_ms": response.get("duration_ms"),
         }
     }
