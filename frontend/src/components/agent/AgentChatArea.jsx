@@ -11,6 +11,7 @@ export default function AgentChatArea({
   companies,
   onSelectCompany,
   onSendMessage,
+  onStopMessage,
   onToggleSidebar,
 }) {
   const [activeAgent, setActiveAgent] = useState('auto');
@@ -52,6 +53,7 @@ export default function AgentChatArea({
       {/* Bottom Input Area */}
       <AgentChatInput
         onSendMessage={handleSend}
+        onStop={onStopMessage}
         isLoading={isLoading}
         activeAgent={activeAgent}
         setActiveAgent={setActiveAgent}

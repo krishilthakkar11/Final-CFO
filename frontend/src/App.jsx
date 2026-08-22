@@ -41,8 +41,7 @@ function MainAppLayout() {
     }
     return (
       <div className="flex h-screen bg-[#090d16] overflow-hidden">
-        {selectedCompany && <Sidebar />}
-        <div className={`${selectedCompany ? 'ml-[88px]' : 'ml-0'} flex-1 min-w-0 flex flex-col h-full transition-all duration-300`}>
+        <div className="flex-1 min-w-0 flex flex-col h-full">
           <Routes>
             <Route path="/agent" element={<AgentPage />} />
           </Routes>

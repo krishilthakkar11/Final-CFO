@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDashboard } from '../hooks/useDashboardData';
 import * as api from '../services/api';
 import AgentSidebar from '../components/agent/AgentSidebar';
@@ -13,6 +13,8 @@ export default function AgentPage() {
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const abortControllerRef = useRef(null);
+  const isSendingRef = useRef(false);
 
   // Load conversations for the selected company or General mode
   const loadConversations = useCallback(async () => {
@@ -51,24 +53,30 @@ export default function AgentPage() {
         const msgs = await api.getAgentMessages(selectedConversation.id);
         if (Array.isArray(msgs)) {
           setMessages(msgs);
+        } else {
+          setMessages([]);
         }
       } catch (err) {
         console.error('Failed to load messages for conversation:', err);
+        setMessages([]);
       }
     }
-    loadMessages();
-  }, [selectedConversation]);
+
+    if (!isSendingRef.current) {
+      loadMessages();
+    }
+  }, [selectedConversation?.id]);
+
+  // Handle Select Conversation
+  const handleSelectConversation = (conv) => {
+    setSelectedConversation(conv);
+    setMobileSidebarOpen(false);
+  };
 
   // Handle New Chat
   const handleNewChat = () => {
     setSelectedConversation(null);
     setMessages([]);
-    setMobileSidebarOpen(false);
-  };
-
-  // Handle Select Conversation
-  const handleSelectConversation = (conv) => {
-    setSelectedConversation(conv);
     setMobileSidebarOpen(false);
   };
 
@@ -83,6 +91,14 @@ export default function AgentPage() {
       }
     } catch (err) {
       console.error('Failed to delete conversation:', err);
+    }
+  };
+
+  // Handle Stop Generation
+  const handleStopMessage = () => {
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
   };
 
@@ -109,6 +125,10 @@ export default function AgentPage() {
     };
     setMessages((prev) => [...prev, optimisticUserMsg]);
     setIsLoading(true);
+    isSendingRef.current = true;
+
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     let fileRefs = [];
     if (fileArray.length > 0) {
@@ -129,7 +149,8 @@ export default function AgentPage() {
         prompt,
         agentType,
         selectedConversation?.id || null,
-        fileRefs.length > 0 ? fileRefs : null
+        fileRefs.length > 0 ? fileRefs : null,
+        controller.signal
       );
 
       const assistantMsg = {
@@ -139,6 +160,7 @@ export default function AgentPage() {
         agent_type: res.agent_used || agentType,
         metadata: res.metadata,
         created_at: new Date().toISOString(),
+        animate: true,
       };
 
       setMessages((prev) => [...prev, assistantMsg]);
@@ -154,17 +176,30 @@ export default function AgentPage() {
         loadConversations();
       }
     } catch (err) {
-      console.error('Error in agent chat:', err);
-      const errorMsg = {
-        id: 'err-' + Date.now(),
-        role: 'assistant',
-        content: `❌ Error: ${err.message || 'Failed to connect to AI Agent service. Please try again.'}`,
-        agent_type: agentType,
-        created_at: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, errorMsg]);
+      if (err.name === 'AbortError' || controller.signal.aborted) {
+        const stopMsg = {
+          id: 'msg-' + Date.now(),
+          role: 'assistant',
+          content: '⏹️ *Generation stopped by user.*',
+          agent_type: agentType,
+          created_at: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, stopMsg]);
+      } else {
+        console.error('Error in agent chat:', err);
+        const errorMsg = {
+          id: 'err-' + Date.now(),
+          role: 'assistant',
+          content: `❌ Error: ${err.message || 'Failed to connect to AI Agent service. Please try again.'}`,
+          agent_type: agentType,
+          created_at: new Date().toISOString(),
+        };
+        setMessages((prev) => [...prev, errorMsg]);
+      }
     } finally {
       setIsLoading(false);
+      abortControllerRef.current = null;
+      isSendingRef.current = false;
     }
   };
 
@@ -190,6 +225,7 @@ export default function AgentPage() {
         companies={companies}
         onSelectCompany={handleCompanyChange}
         onSendMessage={handleSendMessage}
+        onStopMessage={handleStopMessage}
         onToggleSidebar={() => setMobileSidebarOpen((prev) => !prev)}
       />
     </div>

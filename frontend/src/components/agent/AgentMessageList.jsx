@@ -28,17 +28,38 @@ const CFO_SUGGESTIONS = [
 
 export default function AgentMessageList({ messages, isLoading, onSelectSuggestion }) {
   const bottomRef = useRef(null);
+  const latestMessageRef = useRef(null);
+  const prevMessagesCountRef = useRef(0);
 
   useEffect(() => {
+    if (!messages || messages.length === 0) {
+      prevMessagesCountRef.current = 0;
+      return;
+    }
+
+    const isNewMessageAdded = messages.length > prevMessagesCountRef.current;
+    const lastMsg = messages[messages.length - 1];
+
     requestAnimationFrame(() => {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      if (isLoading) {
+        // When waiting for response, keep loading indicator visible
+        bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      } else if (lastMsg?.role === 'assistant' && lastMsg?.animate) {
+        // Only for live newly generated responses: align viewport to top of response
+        latestMessageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        // For loaded historical conversations or user messages: scroll naturally to bottom
+        bottomRef.current?.scrollIntoView({ behavior: 'auto', block: 'end' });
+      }
     });
-  }, [messages?.length, isLoading]);
+
+    prevMessagesCountRef.current = messages.length;
+  }, [messages, isLoading]);
 
   const isEmpty = !messages || messages.length === 0;
 
   return (
-    <div className="flex-1 overflow-y-auto px-4 md:px-8 py-6 space-y-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div className="flex-1 overflow-y-auto px-4 md:px-8 pt-4 pb-2 space-y-3.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {isEmpty ? (
         <div className="h-full min-h-[50vh] flex flex-col items-center justify-center text-center px-4 max-w-xl mx-auto">
           {/* Central Welcome Badge */}
@@ -78,17 +99,30 @@ export default function AgentMessageList({ messages, isLoading, onSelectSuggesti
         </div>
       ) : (
         <div className="space-y-4">
-          {messages.map((msg, index) => (
-            <AgentMessageBubble
-              key={msg.id || index}
-              role={msg.role}
-              content={msg.content}
-              agentType={msg.agent_type}
-              metadata={msg.metadata}
-            />
-          ))}
+          {messages.map((msg, index) => {
+            const isLast = index === messages.length - 1;
+            return (
+              <div
+                key={msg.id || index}
+                ref={isLast ? latestMessageRef : null}
+                className="scroll-mt-4"
+              >
+                <AgentMessageBubble
+                  role={msg.role}
+                  content={msg.content}
+                  agentType={msg.agent_type}
+                  metadata={msg.metadata}
+                  animate={msg.animate}
+                />
+              </div>
+            );
+          })}
 
-          {isLoading && <AgentLoading />}
+          {isLoading && (
+            <div className="scroll-mt-4">
+              <AgentLoading />
+            </div>
+          )}
         </div>
       )}
 

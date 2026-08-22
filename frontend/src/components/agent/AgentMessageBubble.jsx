@@ -16,8 +16,9 @@ import {
   Loader2,
 } from 'lucide-react';
 import * as api from '../../services/api';
+import { useTypewriter } from '../../hooks/useTypewriter';
 
-export default function AgentMessageBubble({ role, content, agentType, metadata }) {
+export default function AgentMessageBubble({ role, content, agentType, metadata, animate = false }) {
   const isUser = role === 'user';
   const [copiedText, setCopiedText] = useState(false);
   const [copiedCode, setCopiedCode] = useState('');
@@ -25,6 +26,9 @@ export default function AgentMessageBubble({ role, content, agentType, metadata 
   const [currentLang, setCurrentLang] = useState('en');
   const [isTranslating, setIsTranslating] = useState(false);
   const [translationError, setTranslationError] = useState(null);
+
+  // Typewriter effect for fresh assistant responses
+  const { displayedText, isTyping } = useTypewriter(content, !isUser && Boolean(animate), 14, 2);
 
   const handleCopyMessage = async () => {
     const textToCopy = currentLang === 'gu' && translatedText ? translatedText : content;
@@ -67,7 +71,9 @@ export default function AgentMessageBubble({ role, content, agentType, metadata 
     }
   };
 
-  const displayContent = currentLang === 'gu' && translatedText ? translatedText : content;
+  const displayContent = currentLang === 'gu' && translatedText
+    ? translatedText
+    : (!isUser && animate ? displayedText : content);
 
   return (
     <div className={`flex gap-3 my-2 ${isUser ? 'justify-end' : 'justify-start'}`}>
@@ -160,135 +166,149 @@ export default function AgentMessageBubble({ role, content, agentType, metadata 
         )}
 
         {/* Markdown Rendered Content */}
-        <Markdown
-          remarkPlugins={[remarkGfm]}
-          components={{
-            h1: ({ children }) => <h1 className="text-lg font-bold text-white mt-3 mb-2">{children}</h1>,
-            h2: ({ children }) => <h2 className="text-base font-semibold text-sky-200 mt-3 mb-2 pb-1 border-b border-white/[0.08]">{children}</h2>,
-            h3: ({ children }) => <h3 className="text-sm font-semibold text-slate-200 mt-2 mb-1">{children}</h3>,
-            p: ({ children }) => <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>,
-            ul: ({ children }) => <ul className="list-disc pl-5 space-y-1 my-2 text-slate-200">{children}</ul>,
-            ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1 my-2 text-slate-200">{children}</ol>,
-            li: ({ children }) => <li className="leading-relaxed">{children}</li>,
-            blockquote: ({ children }) => (
-              <blockquote className="border-l-2 border-sky-400/60 pl-3 my-2 text-slate-300 bg-sky-500/5 py-1 rounded-r">
-                {children}
-              </blockquote>
-            ),
-            table: ({ children }) => (
-              <div className="overflow-x-auto my-3 rounded-xl border border-white/[0.1] bg-[#0c1220]/60">
-                <table className="min-w-full text-xs text-left divide-y divide-white/[0.08]">
+        <div className="relative">
+          <Markdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              h1: ({ children }) => <h1 className="text-lg font-bold text-white mt-3 mb-2">{children}</h1>,
+              h2: ({ children }) => <h2 className="text-base font-semibold text-sky-200 mt-3 mb-2 pb-1 border-b border-white/[0.08]">{children}</h2>,
+              h3: ({ children }) => <h3 className="text-sm font-semibold text-slate-200 mt-2 mb-1">{children}</h3>,
+              p: ({ children }) => <p className="mb-2.5 last:mb-0 leading-relaxed">{children}</p>,
+              ul: ({ children }) => <ul className="list-disc pl-5 space-y-1 my-2 text-slate-200">{children}</ul>,
+              ol: ({ children }) => <ol className="list-decimal pl-5 space-y-1 my-2 text-slate-200">{children}</ol>,
+              li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+              blockquote: ({ children }) => (
+                <blockquote className="border-l-2 border-sky-400/60 pl-3 my-2 text-slate-300 bg-sky-500/5 py-1 rounded-r">
                   {children}
-                </table>
-              </div>
-            ),
-            thead: ({ children }) => <thead className="bg-white/[0.06] text-slate-300 font-semibold">{children}</thead>,
-            th: ({ children }) => <th className="px-3.5 py-2.5 font-semibold text-slate-200 whitespace-nowrap">{children}</th>,
-            td: ({ children }) => <td className="px-3.5 py-2 text-slate-300 border-t border-white/[0.05] whitespace-nowrap">{children}</td>,
-            tr: ({ children }) => <tr className="hover:bg-white/[0.03] transition-colors">{children}</tr>,
-            a: ({ href, children }) => {
-              const isPdf = href && (href.endsWith('/pdf') || href.includes('/pdf'));
-              const isPptx = href && (href.endsWith('/pptx') || href.includes('/pptx'));
-              const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
-              const resolvedHref = href?.startsWith('/api/v1')
-                ? `${baseUrl}${href.replace('/api/v1', '')}`
-                : href;
-
-              if (isPdf) {
-                return (
-                  <a
-                    href={resolvedHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 my-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer"
-                  >
-                    <FileText size={13} className="text-sky-400" />
-                    <span>{children}</span>
-                    <Download size={13} />
-                  </a>
-                );
-              }
-
-              if (isPptx) {
-                return (
-                  <a
-                    href={resolvedHref}
-                    target="_blank"
-                    rel="noreferrer"
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 my-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer"
-                  >
-                    <Presentation size={13} className="text-amber-400" />
-                    <span>{children}</span>
-                    <Download size={13} />
-                  </a>
-                );
-              }
-
-              return (
-                <a
-                  href={href}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="text-sky-400 hover:text-sky-300 underline inline-flex items-center gap-0.5 font-medium transition-colors"
-                >
-                  {children}
-                  <ExternalLink size={12} className="opacity-70" />
-                </a>
-              );
-            },
-            code: ({ className, children }) => {
-              const codeText = String(children).trim();
-              if (!className) {
-                return (
-                  <code className="px-1.5 py-0.5 rounded bg-white/[0.1] text-sky-200 font-mono text-[12px]">
-                    {codeText}
-                  </code>
-                );
-              }
-              const language = className.replace('language-', '');
-              return (
-                <div className="my-3 overflow-hidden rounded-xl border border-white/[0.1] bg-[#0b0f19]">
-                  <div className="flex items-center justify-between bg-[#151c2c] border-b border-white/[0.08] px-3.5 py-1.5 text-xs text-slate-400">
-                    <span className="uppercase font-mono tracking-wider text-[11px] text-sky-400 font-semibold">{language}</span>
-                    <button
-                      onClick={() => handleCopyCode(codeText)}
-                      className="flex items-center gap-1 hover:text-slate-200 transition-colors"
-                    >
-                      {copiedCode === codeText ? (
-                        <>
-                          <Check size={13} className="text-emerald-400" />
-                          <span className="text-emerald-400">Copied</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={13} />
-                          <span>Copy</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <SyntaxHighlighter
-                    language={language}
-                    style={oneDark}
-                    wrapLongLines
-                    customStyle={{
-                      margin: 0,
-                      padding: '12px 14px',
-                      background: 'transparent',
-                      fontSize: '12.5px',
-                    }}
-                  >
-                    {codeText}
-                  </SyntaxHighlighter>
+                </blockquote>
+              ),
+              table: ({ children }) => (
+                <div className="overflow-x-auto my-3 rounded-xl border border-white/[0.1] bg-[#0c1220]/60">
+                  <table className="min-w-full text-xs text-left divide-y divide-white/[0.08]">
+                    {children}
+                  </table>
                 </div>
-              );
-            },
-          }}
-        >
-          {displayContent}
-        </Markdown>
+              ),
+              thead: ({ children }) => <thead className="bg-white/[0.06] text-slate-300 font-semibold">{children}</thead>,
+              th: ({ children }) => <th className="px-3.5 py-2.5 font-semibold text-slate-200 whitespace-nowrap">{children}</th>,
+              td: ({ children }) => <td className="px-3.5 py-2 text-slate-300 border-t border-white/[0.05] whitespace-nowrap">{children}</td>,
+              tr: ({ children }) => <tr className="hover:bg-white/[0.03] transition-colors">{children}</tr>,
+              a: ({ href, children }) => {
+                const isPdf = href && (href.endsWith('/pdf') || href.includes('/pdf'));
+                const isPptx = href && (href.endsWith('/pptx') || href.includes('/pptx'));
+                const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/v1';
+                const resolvedHref = href?.startsWith('/api/v1')
+                  ? `${baseUrl}${href.replace('/api/v1', '')}`
+                  : href;
+
+                if (isPdf) {
+                  return (
+                    <a
+                      href={resolvedHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 my-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer"
+                    >
+                      <FileText size={13} className="text-sky-400" />
+                      <span>{children}</span>
+                      <Download size={13} />
+                    </a>
+                  );
+                }
+                if (isPptx) {
+                  return (
+                    <a
+                      href={resolvedHref}
+                      target="_blank"
+                      rel="noreferrer"
+                      download
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 my-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 text-xs font-semibold tracking-wide transition-all shadow-sm cursor-pointer"
+                    >
+                      <Presentation size={13} className="text-amber-400" />
+                      <span>{children}</span>
+                      <Download size={13} />
+                    </a>
+                  );
+                }
+                return (
+                  <a
+                    href={resolvedHref}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-sky-400 hover:text-sky-300 underline underline-offset-2 inline-flex items-center gap-0.5 font-medium"
+                  >
+                    <span>{children}</span>
+                    <ExternalLink size={11} className="inline ml-0.5 opacity-70" />
+                  </a>
+                );
+              },
+              code: ({ node, inline, className, children, ...props }) => {
+                const match = /language-(\w+)/.exec(className || '');
+                const codeString = String(children).replace(/\n$/, '');
+
+                if (inline) {
+                  return (
+                    <code className="px-1.5 py-0.5 rounded bg-white/[0.08] text-sky-300 font-mono text-[13px] border border-white/[0.06]" {...props}>
+                      {children}
+                    </code>
+                  );
+                }
+
+                const lang = match ? match[1] : '';
+
+                return (
+                  <div className="relative my-3 rounded-xl overflow-hidden border border-white/[0.08] bg-[#0d1424] group/code">
+                    <div className="flex items-center justify-between px-3 py-1.5 bg-white/[0.04] border-b border-white/[0.06] text-[11px] text-slate-400 font-mono">
+                      <span>{lang || 'code'}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCode(codeString)}
+                        className="flex items-center gap-1 hover:text-slate-200 transition-colors cursor-pointer"
+                        title="Copy code"
+                      >
+                        {copiedCode === codeString ? (
+                          <>
+                            <Check size={11} className="text-emerald-400" />
+                            <span className="text-emerald-400">Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy size={11} />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <SyntaxHighlighter
+                      style={oneDark}
+                      language={lang || 'text'}
+                      PreTag="div"
+                      customStyle={{
+                        margin: 0,
+                        padding: '12px 16px',
+                        background: 'transparent',
+                        fontSize: '13px',
+                        lineHeight: '1.5',
+                      }}
+                      {...props}
+                    >
+                      {codeString}
+                    </SyntaxHighlighter>
+                  </div>
+                );
+              },
+            }}
+          >
+            {displayContent}
+          </Markdown>
+          {isTyping && (
+            <span
+              className="inline-block w-2 h-4 bg-sky-400 align-middle ml-1 rounded-[1px] animate-pulse shadow-[0_0_8px_rgba(56,189,248,0.9)]"
+              title="Generating..."
+            />
+          )}
+        </div>
 
         {/* Metadata tag / Tools executed tag */}
         {!isUser && metadata?.tools_called?.length > 0 && (

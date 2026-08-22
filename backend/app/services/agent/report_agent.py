@@ -37,6 +37,8 @@ def report_agent(state: AgentState) -> dict:
 
     db = SessionLocal()
     try:
+        from_date, to_date = _resolve_report_dates(state["prompt"], db, company_id)
+
         result = report_service.generate_report(
             db=db,
             company_id=company_id,
@@ -76,7 +78,15 @@ def report_agent(state: AgentState) -> dict:
         db.close()
 
 
-def _resolve_report_dates(prompt: str) -> tuple[datetime.date, datetime.date]:
+def _resolve_report_dates(prompt: str, db=None, company_id=None) -> tuple[datetime.date, datetime.date]:
+    from app.services.agent.date_resolver import extract_and_resolve_period
+    import calendar
+
+    # 1. Try date resolver for full prompt phrases (e.g., "last month", "July", "Q1", "FY 25-26")
+    resolved = extract_and_resolve_period(prompt)
+    if resolved:
+        return resolved
+
     today = datetime.date.today()
     prompt_lower = prompt.lower()
     
@@ -86,22 +96,35 @@ def _resolve_report_dates(prompt: str) -> tuple[datetime.date, datetime.date]:
     ]
     for phrase in period_phrases:
         if phrase in prompt_lower:
-            resolved = resolve_period(phrase, today)
-            if resolved:
-                return resolved
+            res = resolve_period(phrase, today)
+            if res:
+                return res
     
-    import calendar
     for month_num in range(1, 13):
         month_name = calendar.month_name[month_num].lower()
         month_abbr = calendar.month_abbr[month_num].lower()
         if month_name in prompt_lower or month_abbr in prompt_lower:
             year_match = re.search(r'(\d{4})', prompt)
             year = int(year_match.group(1)) if year_match else today.year
-            resolved = resolve_period(f"{month_name} {year}", today)
-            if resolved:
-                return resolved
+            res = resolve_period(f"{month_name} {year}", today)
+            if res:
+                return res
     
-    # Default: Last complete month
+    # 2. Check company's latest voucher date if no date was specified in the prompt
+    if db and company_id:
+        try:
+            from app.models.voucher import Voucher
+            latest_v = db.query(Voucher).filter(Voucher.company_id == company_id).order_by(Voucher.date.desc()).first()
+            if latest_v and latest_v.date:
+                ref_date = latest_v.date
+                prev_m = ref_date.month - 1 if ref_date.month > 1 else 12
+                prev_y = ref_date.year if ref_date.month > 1 else ref_date.year - 1
+                last_day = calendar.monthrange(prev_y, prev_m)[1]
+                return (datetime.date(prev_y, prev_m, 1), datetime.date(prev_y, prev_m, last_day))
+        except Exception:
+            pass
+
+    # 3. Default fallback: Last complete calendar month
     first_of_current = today.replace(day=1)
     last_of_prev = first_of_current - datetime.timedelta(days=1)
     first_of_prev = last_of_prev.replace(day=1)

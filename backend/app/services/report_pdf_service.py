@@ -71,7 +71,7 @@ def _get_period_highlight_label(from_date_str: str, to_date_str: str) -> Dict[st
     return {"short_label": sub_lbl, "sub_label": ""}
 
 
-def _header_footer_reports(canvas_obj, doc, company_name: str, report_title: str, period_label: str, period_short_label: str = ""):
+def _header_footer_reports(canvas_obj, doc, company_name: str, report_title: str, period_label: str, period_short_label: str = "", is_general: bool = False):
     """Draws professional running header and footer on every page."""
     canvas_obj.saveState()
     page_width, page_height = A4
@@ -95,18 +95,22 @@ def _header_footer_reports(canvas_obj, doc, company_name: str, report_title: str
             header_text_x = 15 * mm
 
     firm_name = "Shree Siya"
-    client_name = company_name or "Client Entity"
+    client_name = company_name if (company_name and not is_general) else None
 
     # Line 1: Firm Name
     canvas_obj.setFont("Helvetica-Bold", 8.5)
     canvas_obj.setFillColor(INK)
     canvas_obj.drawString(header_text_x, page_height - 11 * mm, firm_name)
 
-    # Line 2: Selected Client Company Name
+    # Line 2: Selected Client Company Name or Document Title
     if client_name:
         canvas_obj.setFont("Helvetica", 7.5)
         canvas_obj.setFillColor(INK_SECONDARY)
         canvas_obj.drawString(header_text_x, page_height - 15.5 * mm, f"{client_name} • {report_title}")
+    elif is_general and report_title:
+        canvas_obj.setFont("Helvetica", 7.5)
+        canvas_obj.setFillColor(INK_SECONDARY)
+        canvas_obj.drawString(header_text_x, page_height - 15.5 * mm, f"Document • {report_title}")
 
     # Top-right: Highlighted Period label
     canvas_obj.setFont("Helvetica-Bold", 7.5)
@@ -646,10 +650,11 @@ def generate_report_pdf(report_data: Dict[str, Any]) -> bytes:
 
 
 def build_message_analysis_pdf(
-    company_name: str,
+    company_name: str | None,
     message_content: str,
     title: str = "Financial Analysis Export",
     generated_at: str | None = None,
+    is_general: bool = False,
 ) -> bytes:
     """
     Generates a branded, executive PDF report from any AI assistant message analysis.
@@ -712,53 +717,57 @@ def build_message_analysis_pdf(
     date_str = generated_at or datetime.date.today().strftime('%d %b %Y')
     report_title = title if title else "CFO Lens AI Financial Analysis"
 
-    # Top Banner Header (Page 1)
-    logo_path = _get_logo_path()
-    firm_p = Paragraph("Shree Siya", ParagraphStyle("MF1", fontName="Helvetica-Bold", fontSize=16, textColor=PRIMARY, leading=19))
-    client_p = Paragraph(company_name or "Client Company", ParagraphStyle("MC1", fontName="Helvetica-Bold", fontSize=12, textColor=INK, leading=15))
-    report_p = Paragraph(report_title.upper(), ParagraphStyle("MR1", fontName="Helvetica-Bold", fontSize=8.5, textColor=GOLD, leading=11))
+    # Top Banner Header (Page 1) — ONLY for specific company mode (Omitted in General Mode)
+    if not is_general:
+        logo_path = _get_logo_path()
+        firm_p = Paragraph("Shree Siya", ParagraphStyle("MF1", fontName="Helvetica-Bold", fontSize=16, textColor=PRIMARY, leading=19))
+        client_p = Paragraph(company_name or "Client Company", ParagraphStyle("MC1", fontName="Helvetica-Bold", fontSize=12, textColor=INK, leading=15))
+        report_p = Paragraph(report_title.upper(), ParagraphStyle("MR1", fontName="Helvetica-Bold", fontSize=8.5, textColor=GOLD, leading=11))
 
-    p_badge_title = Paragraph("<b>AI ANALYSIS REPORT</b>", ParagraphStyle("MPBDG", fontName="Helvetica-Bold", fontSize=8.5, textColor=PRIMARY, alignment=TA_RIGHT, leading=11))
-    p_badge_sub = Paragraph(f"Generated: {date_str}", ParagraphStyle("MPSUB", fontName="Helvetica", fontSize=7, textColor=INK_MUTE, alignment=TA_RIGHT, leading=9))
+        p_badge_title = Paragraph("<b>AI ANALYSIS REPORT</b>", ParagraphStyle("MPBDG", fontName="Helvetica-Bold", fontSize=8.5, textColor=PRIMARY, alignment=TA_RIGHT, leading=11))
+        p_badge_sub = Paragraph(f"Generated: {date_str}", ParagraphStyle("MPSUB", fontName="Helvetica", fontSize=7, textColor=INK_MUTE, alignment=TA_RIGHT, leading=9))
 
-    header_left_cell = [
-        firm_p,
-        Spacer(1, 2 * mm),
-        client_p,
-        Spacer(1, 1 * mm),
-        report_p
-    ]
+        header_left_cell = [
+            firm_p,
+            Spacer(1, 2 * mm),
+            client_p,
+            Spacer(1, 1 * mm),
+            report_p
+        ]
 
-    header_right_cell = [
-        p_badge_title,
-        Spacer(1, 1 * mm),
-        p_badge_sub
-    ]
+        header_right_cell = [
+            p_badge_title,
+            Spacer(1, 1 * mm),
+            p_badge_sub
+        ]
 
-    if logo_path:
-        try:
-            from reportlab.platypus import Image as RLImage
-            logo_cell = RLImage(logo_path, width=24 * mm, height=24 * mm, kind='proportional')
-        except Exception:
+        if logo_path:
+            try:
+                from reportlab.platypus import Image as RLImage
+                logo_cell = RLImage(logo_path, width=24 * mm, height=24 * mm, kind='proportional')
+            except Exception:
+                logo_cell = ""
+        else:
             logo_cell = ""
-    else:
-        logo_cell = ""
 
-    if logo_cell:
-        banner_table = Table([[logo_cell, header_left_cell, header_right_cell]], colWidths=[26 * mm, 94 * mm, 60 * mm])
-    else:
-        banner_table = Table([[header_left_cell, header_right_cell]], colWidths=[120 * mm, 60 * mm])
+        if logo_cell:
+            banner_table = Table([[logo_cell, header_left_cell, header_right_cell]], colWidths=[26 * mm, 94 * mm, 60 * mm])
+        else:
+            banner_table = Table([[header_left_cell, header_right_cell]], colWidths=[120 * mm, 60 * mm])
 
-    banner_table.setStyle(TableStyle([
-        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-        ('LEFTPADDING', (0, 0), (-1, -1), 0),
-        ('RIGHTPADDING', (0, 0), (-1, -1), 0),
-        ('TOPPADDING', (0, 0), (-1, -1), 0),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
-    ]))
-    story.append(banner_table)
-    story.append(Spacer(1, 1.5 * mm))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=PRIMARY, spaceBefore=1 * mm, spaceAfter=3 * mm))
+        banner_table.setStyle(TableStyle([
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('LEFTPADDING', (0, 0), (-1, -1), 0),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+            ('TOPPADDING', (0, 0), (-1, -1), 0),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+        ]))
+        story.append(banner_table)
+        story.append(Spacer(1, 1.5 * mm))
+        story.append(HRFlowable(width="100%", thickness=1.5, color=PRIMARY, spaceBefore=1 * mm, spaceAfter=3 * mm))
+    else:
+        # In General Mode, start clean right below running header
+        story.append(Spacer(1, 2 * mm))
 
     # Parse and add markdown narrative & tables
     if message_content:
@@ -831,8 +840,8 @@ def build_message_analysis_pdf(
     # Build Doc with Running Header and Footer
     doc.build(
         story,
-        onFirstPage=lambda c, d: _header_footer_reports(c, d, company_name, report_title, date_str, "ANALYSIS EXPORT"),
-        onLaterPages=lambda c, d: _header_footer_reports(c, d, company_name, report_title, date_str, "ANALYSIS EXPORT"),
+        onFirstPage=lambda c, d: _header_footer_reports(c, d, company_name, report_title, date_str, "ANALYSIS EXPORT", is_general=is_general),
+        onLaterPages=lambda c, d: _header_footer_reports(c, d, company_name, report_title, date_str, "ANALYSIS EXPORT", is_general=is_general),
     )
 
     pdf_bytes = buffer.getvalue()

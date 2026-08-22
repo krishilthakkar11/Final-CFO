@@ -328,16 +328,18 @@ def download_message_pdf(
     if not conversation:
         raise HTTPException(status_code=403, detail="Access denied to this conversation")
 
+    is_general = not bool(conversation.company_id)
     company = None
     if conversation.company_id:
         company = db.query(Company).filter(Company.company_id == conversation.company_id).first()
-    company_name = company.name if (company and company.name) else "CFO Advisory"
+    company_name = company.name if (company and company.name) else None
 
     pdf_bytes = build_message_analysis_pdf(
         company_name=company_name,
         message_content=message.content,
         title=conversation.title or "Financial Analysis Report",
         generated_at=message.created_at.strftime('%d %b %Y') if message.created_at else None,
+        is_general=is_general,
     )
 
     clean_filename = re.sub(r'[^a-zA-Z0-9_-]', '_', conversation.title[:40]) if conversation.title else "Analysis"

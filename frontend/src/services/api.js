@@ -48,8 +48,10 @@ async function request(endpoint, params = {}, options = {}) {
   }
 
 
+  const isAgentEndpoint = endpoint.startsWith('/agent/');
+
   // Return cached result instantly (0ms) for main workspace cards and modal drilldowns
-  if (isGet && clientCache.has(urlString)) {
+  if (isGet && !isAgentEndpoint && clientCache.has(urlString)) {
     const cachedEntry = clientCache.get(urlString);
     const isEmptyArray = Array.isArray(cachedEntry?.data) && cachedEntry.data.length === 0;
     if (!isEmptyArray) {
@@ -106,7 +108,7 @@ async function request(endpoint, params = {}, options = {}) {
 
   const data = await response.json();
   const isEmptyData = Array.isArray(data) && data.length === 0;
-  if (isGet && data && !isEmptyData) {
+  if (isGet && !isAgentEndpoint && data && !isEmptyData) {
     clientCache.set(urlString, { data, timestamp: Date.now() });
   }
   return data;
@@ -558,10 +560,11 @@ export async function deleteReport(reportId) {
 
 // ─── AI Agent API ────────────────────────────────────────────────────────────
 
-export async function agentChat(companyId, prompt, agent = 'auto', conversationId = null, fileRefs = null) {
+export async function agentChat(companyId, prompt, agent = 'auto', conversationId = null, fileRefs = null, signal = null) {
   return request('/agent/chat', {}, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal,
     body: JSON.stringify({
       company_id: companyId,
       prompt,
