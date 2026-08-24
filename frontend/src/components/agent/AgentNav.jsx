@@ -187,11 +187,12 @@ export default function AgentNav({
 
               <div className="max-h-56 overflow-y-auto space-y-0.5 custom-scrollbar">
                 {companies.map((company) => {
-                  const isSelected =
+                  const isSelected = Boolean(
                     selectedCompany &&
-                    (selectedCompany.company_id === company.company_id ||
-                      selectedCompany.id === company.id ||
-                      selectedCompany.name === company.name);
+                      ((selectedCompany.company_id && selectedCompany.company_id === company.company_id) ||
+                        (selectedCompany.id && selectedCompany.id === company.id) ||
+                        (selectedCompany.name && selectedCompany.name === company.name))
+                  );
 
                   return (
                     <button
