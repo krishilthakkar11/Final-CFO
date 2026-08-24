@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useDashboard } from '../hooks/useDashboardData';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { LayoutGrid } from 'lucide-react';
 import ExportDropdown from './ExportDropdown';
 
 const PRESETS = ['Current Year', 'FY 25-26', 'FY 24-25', 'FY 23-24', 'FY 22-23', 'FY 21-22', 'FY 20-21'];
@@ -74,6 +75,16 @@ export default function HeaderBar() {
       <div className="h-14 flex items-center justify-between px-6 w-full gap-4">
         {/* Zone 1 (Left): Company Context & Metadata */}
         <div className="flex items-center gap-2.5 shrink-0">
+          {/* Workspace Switcher Button */}
+          <button
+            onClick={() => navigate('/select-company')}
+            title="Return to Workspace Hub"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200/90 text-slate-700 hover:text-[#0d253d] text-xs font-semibold transition-all duration-150 cursor-pointer shadow-2xs hover:border-slate-300 active:scale-95"
+          >
+            <LayoutGrid size={13} className="text-slate-500" />
+            <span className="text-[11.5px]">Workspace</span>
+          </button>
+
           {companies.length > 1 && (
             <select
               className="font-sans text-xs font-bold text-[#0d253d] bg-white border border-[#a8c3de] rounded-lg py-1.5 px-3 outline-none transition-colors duration-150 focus:border-primary cursor-pointer hover:border-primary shadow-2xs min-w-[220px]"
