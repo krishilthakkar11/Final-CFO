@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useDashboard } from '../hooks/useDashboardData';
 import * as api from '../services/api';
-import { Building2, Presentation, Bot, Sparkles, ArrowRight, Search, ChevronDown, Check, LogOut, ShieldCheck, Zap } from 'lucide-react';
+import { Building2, Bot, Sparkles, ArrowRight, Search, ChevronDown, Check, LogOut, ShieldCheck, Zap } from 'lucide-react';
 
 export default function SelectCompany() {
   const { user, logout, updateUserAvatar } = useAuth();
@@ -250,12 +250,12 @@ export default function SelectCompany() {
             Where would you like to begin?
           </h1>
           <p className="text-slate-500 text-sm md:text-base mt-2 leading-relaxed">
-            Select a company to view financial analytics, launch the AI presentation studio, or chat with your CFO agent.
+            Select a company to view financial analytics or chat with your CFO agent.
           </p>
         </div>
 
-        {/* 3-Card Workspace Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full items-stretch">
+        {/* 2-Card Workspace Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 w-full max-w-4xl items-stretch">
           
           {/* CARD 1: Financial Analytics Dashboard */}
           <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-sky-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-sky-500/10 transition-all duration-300 group">
@@ -354,52 +354,7 @@ export default function SelectCompany() {
             </button>
           </div>
 
-          {/* CARD 2: AI Presentation Studio */}
-          <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-sky-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-sky-500/10 transition-all duration-300 group">
-            <div>
-              <div className="flex items-center justify-between mb-4">
-                <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-sky-500 to-indigo-600 text-white flex items-center justify-center shadow-md">
-                  <Presentation size={22} />
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 text-sky-700 border border-sky-100">
-                  PPT Studio
-                </span>
-              </div>
-
-              <h2 className="text-lg font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                AI Presentation Studio
-              </h2>
-              <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-                Build presentations from any text, proposal, or notes with AI templates, visual drag-and-drop canvas, and PowerPoint (.pptx) download.
-              </p>
-
-              {/* Feature Highlights */}
-              <div className="mt-5 space-y-2 bg-slate-50 rounded-2xl p-3.5 text-xs text-slate-600 font-medium border border-slate-100">
-                <div className="flex items-center gap-2 text-slate-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
-                  <span>Executive & Modern Deck Templates</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                  <span>Drag & Drop Slide Visual Editor</span>
-                </div>
-                <div className="flex items-center gap-2 text-slate-700">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                  <span>One-Click Editable .PPTX & PDF Export</span>
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={() => navigate('/presentation-studio')}
-              className="w-full mt-6 py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-md shadow-slate-900/10 hover:translate-y-[-1px] transition-all cursor-pointer"
-            >
-              <span>Launch Presentation Studio</span>
-              <ArrowRight size={14} />
-            </button>
-          </div>
-
-          {/* CARD 3: CFO AI Agent */}
+          {/* CARD 2: CFO AI Agent */}
           <div className="flex flex-col justify-between bg-white rounded-3xl border border-slate-200/90 hover:border-indigo-500/40 p-6 md:p-7 shadow-lg shadow-slate-900/5 hover:shadow-xl hover:shadow-indigo-500/10 transition-all duration-300 group">
             <div>
               <div className="flex items-center justify-between mb-4">

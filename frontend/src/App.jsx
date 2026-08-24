@@ -12,7 +12,6 @@ import AgentPage from './pages/AgentPage';
 import Login from './pages/Login';
 import AdminPanel from './pages/AdminPanel';
 import SelectCompany from './pages/SelectCompany';
-import PresentationStudio from './pages/PresentationStudio';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
 import './index.css';
@@ -125,7 +124,6 @@ function MainAppLayout() {
             <Route path="/ratios" element={<Ratios />} />
             <Route path="/reports" element={<Reports />} />
             <Route path="/agent" element={<AgentPage />} />
-            <Route path="/presentation-studio" element={<PresentationStudio />} />
           </Routes>
         </main>
       </div>
@@ -151,7 +149,6 @@ export default function App() {
                 <DashboardProvider>
                   <Routes>
                     <Route path="/select-company" element={<SelectCompany />} />
-                    <Route path="/presentation-studio" element={<PresentationStudio />} />
                     <Route path="/*" element={<MainAppLayout />} />
                   </Routes>
                 </DashboardProvider>
